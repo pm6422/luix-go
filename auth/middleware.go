@@ -11,7 +11,7 @@ import (
 )
 
 // SessionSyncMiddleware resolves the authenticated user from the live database on every request.
-// Disabled or deleted users immediately have their session destroyed and receive 401 JSON (for API paths)
+// Disabled or deleted users, and users the admission policy no longer allows, immediately have their session destroyed and receive 401 JSON (for API paths)
 // or a redirect to disabledRedirectURL.
 func SessionSyncMiddleware(sm *scs.SessionManager, acctSvc *account.Service, apiPrefix, disabledRedirectURL string) func(http.Handler) http.Handler {
 	if apiPrefix == "" {
@@ -34,8 +34,8 @@ func SessionSyncMiddleware(sm *scs.SessionManager, acctSvc *account.Service, api
 				web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify session")
 				return
 			}
-			if user == nil || !user.Enabled {
-				slog.Info("revoking session for missing or disabled user", "sub", sub)
+			if user == nil || !user.Enabled || !acctSvc.IsAdmitted(user) {
+				slog.Info("revoking session for missing, disabled or no longer admitted user", "sub", sub)
 				_ = sm.Destroy(r.Context())
 				if strings.HasPrefix(r.URL.Path, apiPrefix) {
 					web.WriteJSON(w, http.StatusUnauthorized, map[string]string{

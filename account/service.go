@@ -51,8 +51,16 @@ func (s *Service) ResolveBySubject(ctx context.Context, subject string) (*AppUse
 }
 
 // UpsertOIDCUser synchronizes OIDC claims into `app_user` / `app_user_role`.
-// The very first user on an empty table is automatically enabled and granted AdminRole.
+// Without an admission policy, the very first user on an empty table is enabled and granted AdminRole.
+// With Properties.Admit set, rejected identities return ErrAccessDenied and nothing is written.
 func (s *Service) UpsertOIDCUser(ctx context.Context, claims OIDCClaims) (*AppUser, error) {
+	var admission Admission
+	if s.props.Admit != nil {
+		if admission = s.props.Admit(claims); !admission.Allowed {
+			return nil, ErrAccessDenied
+		}
+	}
+
 	now := time.Now().UTC()
 	var existing *AppUser
 	var err error
@@ -70,29 +78,24 @@ func (s *Service) UpsertOIDCUser(ctx context.Context, claims OIDCClaims) (*AppUs
 	}
 
 	if existing == nil {
-		count, err := s.store.Count(ctx)
+		roles, enabled, err := s.newUserAccess(ctx, admission)
 		if err != nil {
 			return nil, err
 		}
-		firstUser := count == 0
 		var picPtr *string
 		if strings.TrimSpace(claims.Picture) != "" {
 			p := claims.Picture
 			picPtr = &p
-		}
-		role := s.props.DefaultRole
-		if firstUser {
-			role = s.props.AdminRole
 		}
 		created := &AppUser{
 			OIDCSub:      claims.Subject,
 			Email:        claims.Email,
 			DisplayName:  claims.DisplayName,
 			PictureURL:   picPtr,
-			Enabled:      firstUser || s.props.AutoEnableNewUsers,
+			Enabled:      enabled,
 			TimeFormatID: DefaultTimeFormat,
 			LastLoginAt:  &now,
-			Roles:        []string{role},
+			Roles:        roles,
 		}
 		return s.store.Save(ctx, created)
 	}
@@ -110,8 +113,29 @@ func (s *Service) UpsertOIDCUser(ctx context.Context, claims OIDCClaims) (*AppUs
 		p := claims.Picture
 		existing.PictureURL = &p
 	}
+	if len(admission.Roles) > 0 {
+		existing.Roles = slices.Clone(admission.Roles)
+	}
 	existing.LastLoginAt = &now
 	return s.store.Save(ctx, existing)
+}
+
+// newUserAccess returns the initial roles and enabled state of a user signing in for the first time.
+func (s *Service) newUserAccess(ctx context.Context, admission Admission) ([]string, bool, error) {
+	if admission.Allowed {
+		if len(admission.Roles) > 0 {
+			return slices.Clone(admission.Roles), true, nil
+		}
+		return []string{s.props.DefaultRole}, true, nil
+	}
+	count, err := s.store.Count(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if count == 0 {
+		return []string{s.props.AdminRole}, true, nil
+	}
+	return []string{s.props.DefaultRole}, s.props.AutoEnableNewUsers, nil
 }
 
 // UpsertLocalAdmin ensures the standalone local admin account exists and holds AdminRole.

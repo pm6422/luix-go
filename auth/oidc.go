@@ -11,12 +11,20 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/alexedwards/scs/v2"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/pm6422/luix-go/account"
 	"golang.org/x/oauth2"
+)
+
+const (
+	discoveryTimeout  = 10 * time.Second
+	discoveryCooldown = 5 * time.Second
 )
 
 // OIDCConfig defines Passport / Logto OIDC client settings.
@@ -28,20 +36,34 @@ type OIDCConfig struct {
 	AppURL           string
 	FailureErrorCode string
 	Scopes           []string
+
+	// LazyDiscovery lets the application start while the provider is unreachable. Metadata is then
+	// fetched on first use and retried on later requests until it succeeds.
+	LazyDiscovery bool
 }
 
 // OIDCHandler handles Authorization Code + PKCE (S256) login, callback, and RP-initiated logout.
 type OIDCHandler struct {
-	cfg                OIDCConfig
+	cfg            OIDCConfig
+	sessionManager *scs.SessionManager
+	accountSvc     *account.Service
+
+	mu            sync.Mutex
+	client        *oidcClient
+	lastFailure   error
+	lastFailureAt time.Time
+}
+
+// oidcClient holds everything derived from the provider's discovery document.
+type oidcClient struct {
 	provider           *oidc.Provider
 	verifier           *oidc.IDTokenVerifier
 	oauth2Config       oauth2.Config
 	endSessionEndpoint string
-	sessionManager     *scs.SessionManager
-	accountSvc         *account.Service
 }
 
-// NewOIDCHandler discovers OIDC metadata from cfg.IssuerURI and prepares login/logout handlers.
+// NewOIDCHandler validates cfg and prepares login/logout handlers. It discovers OIDC metadata from
+// cfg.IssuerURI immediately and fails if that fails, unless cfg.LazyDiscovery is set.
 func NewOIDCHandler(ctx context.Context, cfg OIDCConfig, sm *scs.SessionManager, acctSvc *account.Service) (*OIDCHandler, error) {
 	issuer := strings.TrimSpace(cfg.IssuerURI)
 	clientID := strings.TrimSpace(cfg.ClientID)
@@ -56,8 +78,12 @@ func NewOIDCHandler(ctx context.Context, cfg OIDCConfig, sm *scs.SessionManager,
 	if appURL == "" {
 		return nil, errors.New("auth: app URL is required for OIDC mode")
 	}
+	cfg.IssuerURI = issuer
+	cfg.ClientID = clientID
+	cfg.ClientSecret = strings.TrimSpace(cfg.ClientSecret)
+	cfg.RedirectURI = strings.TrimSpace(cfg.RedirectURI)
 	cfg.AppURL = appURL
-	if strings.TrimSpace(cfg.RedirectURI) == "" {
+	if cfg.RedirectURI == "" {
 		cfg.RedirectURI = appURL + "/login/oauth2/code/passport"
 	}
 	if strings.TrimSpace(cfg.FailureErrorCode) == "" {
@@ -67,9 +93,52 @@ func NewOIDCHandler(ctx context.Context, cfg OIDCConfig, sm *scs.SessionManager,
 		cfg.Scopes = []string{oidc.ScopeOpenID, "profile", "email"}
 	}
 
-	provider, err := oidc.NewProvider(ctx, issuer)
+	h := &OIDCHandler{cfg: cfg, sessionManager: sm, accountSvc: acctSvc}
+	if !cfg.LazyDiscovery {
+		client, err := discover(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		h.client = client
+	}
+	return h, nil
+}
+
+// Discover fetches the provider metadata unless it is already loaded. With LazyDiscovery, call it in
+// the background after startup so the first sign-in does not have to wait.
+func (h *OIDCHandler) Discover(ctx context.Context) error {
+	_, err := h.resolveClient(ctx)
+	return err
+}
+
+// resolveClient returns the discovered client. Concurrent callers share one attempt, and callers
+// arriving within discoveryCooldown of a failure get that failure back without another request.
+func (h *OIDCHandler) resolveClient(ctx context.Context) (*oidcClient, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.client != nil {
+		return h.client, nil
+	}
+	if h.lastFailure != nil && time.Since(h.lastFailureAt) < discoveryCooldown {
+		return nil, h.lastFailure
+	}
+
+	// Other callers wait on this attempt, so one browser disconnecting must not fail it.
+	attemptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discoveryTimeout)
+	defer cancel()
+	client, err := discover(attemptCtx, h.cfg)
 	if err != nil {
-		return nil, fmt.Errorf("auth: discover OIDC provider %q: %w", issuer, err)
+		h.lastFailure, h.lastFailureAt = err, time.Now()
+		return nil, err
+	}
+	h.client, h.lastFailure = client, nil
+	return client, nil
+}
+
+func discover(ctx context.Context, cfg OIDCConfig) (*oidcClient, error) {
+	provider, err := oidc.NewProvider(ctx, cfg.IssuerURI)
+	if err != nil {
+		return nil, fmt.Errorf("auth: discover OIDC provider %q: %w", cfg.IssuerURI, err)
 	}
 
 	var meta struct {
@@ -77,27 +146,28 @@ func NewOIDCHandler(ctx context.Context, cfg OIDCConfig, sm *scs.SessionManager,
 	}
 	_ = provider.Claims(&meta)
 
-	oauthCfg := oauth2.Config{
-		ClientID:     clientID,
-		ClientSecret: strings.TrimSpace(cfg.ClientSecret),
-		RedirectURL:  strings.TrimSpace(cfg.RedirectURI),
-		Endpoint:     provider.Endpoint(),
-		Scopes:       cfg.Scopes,
-	}
-
-	return &OIDCHandler{
-		cfg:                cfg,
-		provider:           provider,
-		verifier:           provider.Verifier(&oidc.Config{ClientID: clientID}),
-		oauth2Config:       oauthCfg,
+	return &oidcClient{
+		provider: provider,
+		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
+		oauth2Config: oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			RedirectURL:  cfg.RedirectURI,
+			Endpoint:     provider.Endpoint(),
+			Scopes:       cfg.Scopes,
+		},
 		endSessionEndpoint: strings.TrimSpace(meta.EndSessionEndpoint),
-		sessionManager:     sm,
-		accountSvc:         acctSvc,
 	}, nil
 }
 
 // HandleLogin redirects the browser to the OIDC provider with state + PKCE S256 challenge.
 func (h *OIDCHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
+	client, err := h.resolveClient(r.Context())
+	if err != nil {
+		slog.Error("OIDC provider unavailable", "err", err)
+		h.redirectFailure(w, r, "provider_unavailable")
+		return
+	}
 	state, err := randomURLToken(32)
 	if err != nil {
 		http.Error(w, "failed to generate state", http.StatusInternalServerError)
@@ -122,7 +192,7 @@ func (h *OIDCHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", prompt))
 	}
 	slog.Info("initiating OIDC login redirect", "host", r.Host, "redirectURI", h.cfg.RedirectURI)
-	authURL := h.oauth2Config.AuthCodeURL(state, opts...)
+	authURL := client.oauth2Config.AuthCodeURL(state, opts...)
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
 
@@ -169,11 +239,18 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	client, err := h.resolveClient(r.Context())
+	if err != nil {
+		slog.Error("OIDC provider unavailable", "err", err)
+		h.redirectFailure(w, r, "provider_unavailable")
+		return
+	}
+
 	var exchangeOpts []oauth2.AuthCodeOption
 	if verifier != "" {
 		exchangeOpts = append(exchangeOpts, oauth2.SetAuthURLParam("code_verifier", verifier))
 	}
-	token, err := h.oauth2Config.Exchange(r.Context(), code, exchangeOpts...)
+	token, err := client.oauth2Config.Exchange(r.Context(), code, exchangeOpts...)
 	if err != nil {
 		slog.Error("OIDC token exchange failed", "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
@@ -187,7 +264,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	idToken, err := h.verifier.Verify(r.Context(), rawIDToken)
+	idToken, err := client.verifier.Verify(r.Context(), rawIDToken)
 	if err != nil {
 		slog.Error("OIDC id_token verification failed", "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
@@ -197,6 +274,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	var claims struct {
 		Subject           string `json:"sub"`
 		Email             string `json:"email"`
+		EmailVerified     any    `json:"email_verified"`
 		Name              string `json:"name"`
 		PreferredUsername string `json:"preferred_username"`
 		Username          string `json:"username"`
@@ -209,12 +287,13 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if claims.Email == "" || claims.Name == "" || claims.Picture == "" {
-		userInfo, err := h.provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
+		userInfo, err := client.provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
 		if err != nil {
 			slog.Warn("OIDC UserInfo fetch failed; continuing with ID token claims", "sub", claims.Subject, "err", err)
 		} else {
 			var uiClaims struct {
 				Email             string `json:"email"`
+				EmailVerified     any    `json:"email_verified"`
 				Name              string `json:"name"`
 				PreferredUsername string `json:"preferred_username"`
 				Username          string `json:"username"`
@@ -223,6 +302,9 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 			if err := userInfo.Claims(&uiClaims); err != nil {
 				slog.Warn("OIDC UserInfo decode failed", "sub", claims.Subject, "err", err)
 			} else {
+				if strings.TrimSpace(claims.Email) == "" {
+					claims.EmailVerified = uiClaims.EmailVerified
+				}
 				claims.Email = firstNonBlank(claims.Email, uiClaims.Email)
 				claims.Name = firstNonBlank(claims.Name, uiClaims.Name)
 				claims.PreferredUsername = firstNonBlank(claims.PreferredUsername, uiClaims.PreferredUsername)
@@ -238,7 +320,15 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		Email:       claims.Email,
 		DisplayName: displayName,
 		Picture:     claims.Picture,
+
+		EmailVerified: parseBoolClaim(claims.EmailVerified),
 	})
+	if errors.Is(err, account.ErrAccessDenied) {
+		slog.Warn("blocked sign-in by admission policy", "sub", claims.Subject, "email", claims.Email)
+		_ = h.sessionManager.Destroy(r.Context())
+		h.redirectFailure(w, r, "access_denied")
+		return
+	}
 	if err != nil {
 		slog.Error("OIDC user sync failed", "sub", claims.Subject, "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
@@ -271,8 +361,11 @@ func (h *OIDCHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	clearCookie(w, "SESSION")
 	clearCookie(w, "JSESSIONID")
 
-	if h.endSessionEndpoint != "" {
-		u, err := url.Parse(h.endSessionEndpoint)
+	client, err := h.resolveClient(r.Context())
+	if err != nil {
+		slog.Warn("OIDC provider unavailable; signed out locally only", "err", err)
+	} else if client.endSessionEndpoint != "" {
+		u, err := url.Parse(client.endSessionEndpoint)
 		if err == nil {
 			q := u.Query()
 			q.Set("post_logout_redirect_uri", h.cfg.AppURL+"/")
@@ -326,6 +419,20 @@ func randomURLToken(nBytes int) (string, error) {
 func pkceS256(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// parseBoolClaim reads a boolean claim that some providers encode as a string.
+// It returns nil when the claim is absent or not a boolean.
+func parseBoolClaim(raw any) *bool {
+	switch v := raw.(type) {
+	case bool:
+		return &v
+	case string:
+		if parsed, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
+			return &parsed
+		}
+	}
+	return nil
 }
 
 func firstNonBlank(vals ...string) string {

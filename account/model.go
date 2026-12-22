@@ -12,7 +12,7 @@ const (
 	DefaultViewerRole = "ROLE_VIEWER"
 )
 
-// AppUser maps directly to the unified `app_user` + `app_user_role` PostgreSQL schema.
+// AppUser maps directly to the unified `app_user` + `app_user_role` schema (PostgreSQL or SQLite).
 type AppUser struct {
 	ID           string     `json:"id"`
 	OIDCSub      string     `json:"oidcSub"`
@@ -53,6 +53,8 @@ type OIDCClaims struct {
 	Email       string
 	DisplayName string
 	Picture     string
+	// EmailVerified is the provider's email_verified claim, or nil when it was not supplied.
+	EmailVerified *bool
 }
 
 // Properties configures account auto-provisioning and RBAC rules.
@@ -62,6 +64,11 @@ type Properties struct {
 	AvailableRoles     []string
 	SingleRole         bool
 	AutoEnableNewUsers bool
+
+	// Admit optionally decides who may sign in and with which roles. When set, it replaces the
+	// "first user becomes admin" and AutoEnableNewUsers rules. It runs at sign-in and again on
+	// every authenticated request, so it must be fast and must not perform I/O.
+	Admit AdmissionFunc
 }
 
 func (p Properties) withDefaults() Properties {
