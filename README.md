@@ -13,6 +13,7 @@ Lightweight, zero-bloat Go foundation toolkit for Luixtech services (Go counterp
 - `account` — Unified `app_user` / `app_user_role` store, `AdminUserGuard`, `/open-api/accounts/*`, and `/api/users/*` REST handlers.
 - `account/sqlitestore` — SQLite implementation of the account store on `database/sql`; the application picks the driver.
 - `auth` — Passport OIDC (Authorization Code + PKCE S256), live session sync middleware, and role/auth guards.
+- `quark` — Quark cloud drive API client by file id: listing, download links, shares, file operations, and `__puus` cookie rotation.
 - `banner` — Structured `log/slog` setup and startup banner logger.
 
 ## Optional Behavior
