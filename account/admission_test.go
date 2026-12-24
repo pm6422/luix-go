@@ -42,6 +42,44 @@ func TestUpsertWithoutPolicyKeepsFirstUserAdminRule(t *testing.T) {
 	}
 }
 
+func TestOnlyVerifiedEmailsMatchAccounts(t *testing.T) {
+	ctx := context.Background()
+	no, yes := false, true
+	for name, tc := range map[string]struct {
+		verified *bool
+		match    bool
+	}{"verified": {&yes, true}, "unverified": {&no, false}, "no claim": {nil, false}} {
+		t.Run(name, func(t *testing.T) {
+			store := newStore(t)
+			svc := account.NewService(store, account.Properties{})
+			admin, err := svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "admin", Email: "boss@example.com", EmailVerified: &yes})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "other", Email: "Boss@example.com", EmailVerified: tc.verified})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (got.ID == admin.ID) != tc.match {
+				t.Fatalf("matched = %v, want %v", got.ID == admin.ID, tc.match)
+			}
+			if tc.match {
+				return
+			}
+			if got.Email != "" || got.Enabled || got.HasRole(account.DefaultAdminRole) {
+				t.Fatalf("a separate account without email or access was expected, got %+v", got)
+			}
+
+			// A known subject still signs in, but keeps its verified email.
+			got, err = svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "admin", Email: "new@example.com", EmailVerified: tc.verified})
+			if err != nil || got.ID != admin.ID || got.Email != "boss@example.com" {
+				t.Fatalf("known subject: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestAdmitEmails(t *testing.T) {
 	ctx := context.Background()
 	store := newStore(t)
@@ -51,9 +89,10 @@ func TestAdmitEmails(t *testing.T) {
 	no, yes := false, true
 
 	for name, claims := range map[string]account.OIDCClaims{
-		"other email":      {Subject: "1", Email: "other@example.com"},
-		"no email":         {Subject: "1"},
-		"unverified email": {Subject: "1", Email: "boss@example.com", EmailVerified: &no},
+		"other email":       {Subject: "1", Email: "other@example.com"},
+		"no email":          {Subject: "1"},
+		"unverified email":  {Subject: "1", Email: "boss@example.com", EmailVerified: &no},
+		"no verified claim": {Subject: "1", Email: "boss@example.com"},
 	} {
 		if _, err := svc.UpsertOIDCUser(ctx, claims); !errors.Is(err, account.ErrAccessDenied) {
 			t.Fatalf("%s: expected ErrAccessDenied, got %v", name, err)
@@ -73,7 +112,7 @@ func TestAdmitEmails(t *testing.T) {
 	if _, err := store.Save(ctx, user); err != nil {
 		t.Fatal(err)
 	}
-	user, err = svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "1", Email: "boss@example.com"})
+	user, err = svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "1", Email: "boss@example.com", EmailVerified: &yes})
 	if err != nil || user.Enabled || !slices.Equal(user.Roles, []string{account.DefaultAdminRole}) {
 		t.Fatalf("second sign-in: %+v, %v", user, err)
 	}

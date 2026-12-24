@@ -27,6 +27,7 @@ type fakeProvider struct {
 	down        atomic.Bool
 	discoveries atomic.Int32
 	claims      map[string]any
+	userInfo    map[string]any
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -59,6 +60,13 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key.Public(), KeyID: "k", Algorithm: "ES384", Use: "sig"}}})
+	})
+	mux.HandleFunc("/me", func(w http.ResponseWriter, r *http.Request) {
+		if p.userInfo == nil {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, p.userInfo)
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		claims := map[string]any{"iss": p.URL, "aud": "client", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
@@ -201,7 +209,7 @@ func TestSignInWithAdmissionPolicy(t *testing.T) {
 	}{
 		"listed":              {"Boss@example.com", true, "https://app.test/"},
 		"verified as string":  {"boss@example.com", "true", "https://app.test/"},
-		"no verified claim":   {"boss@example.com", nil, "https://app.test/"},
+		"no verified claim":   {"boss@example.com", nil, "https://app.test/?error=access_denied"},
 		"unverified":          {"boss@example.com", false, "https://app.test/?error=access_denied"},
 		"unverified (string)": {"boss@example.com", "false", "https://app.test/?error=access_denied"},
 		"not listed":          {"other@example.com", true, "https://app.test/?error=access_denied"},
@@ -228,6 +236,26 @@ func TestSignInWithAdmissionPolicy(t *testing.T) {
 			allowed = false
 			if got := app.get("/api/data", resp.Cookies()...); got.StatusCode != http.StatusUnauthorized {
 				t.Fatalf("expected the session to be revoked, got %d", got.StatusCode)
+			}
+		})
+	}
+}
+
+func TestEmailVerifiedFromUserInfo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		email string
+		want  string
+	}{
+		"same email":  {"boss@example.com", "https://app.test/"},
+		"other email": {"other@example.com", "https://app.test/?error=access_denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newFakeProvider(t)
+			p.claims = map[string]any{"sub": "s", "name": "N", "picture": "p", "email": "boss@example.com"}
+			p.userInfo = map[string]any{"sub": "s", "email": tc.email, "email_verified": true}
+			app := newTestApp(t, p, account.Properties{Admit: account.AdmitEmails([]string{"boss@example.com"})})
+			if loc := app.signIn(t).Header.Get("Location"); loc != tc.want {
+				t.Fatalf("redirected to %q, want %q", loc, tc.want)
 			}
 		})
 	}

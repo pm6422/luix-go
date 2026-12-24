@@ -53,12 +53,18 @@ func (s *Service) ResolveBySubject(ctx context.Context, subject string) (*AppUse
 // UpsertOIDCUser synchronizes OIDC claims into `app_user` / `app_user_role`.
 // Without an admission policy, the very first user on an empty table is enabled and granted AdminRole.
 // With Properties.Admit set, rejected identities return ErrAccessDenied and nothing is written.
+// An email is matched against existing accounts and stored only when the provider reports it as verified.
 func (s *Service) UpsertOIDCUser(ctx context.Context, claims OIDCClaims) (*AppUser, error) {
 	var admission Admission
 	if s.props.Admit != nil {
 		if admission = s.props.Admit(claims); !admission.Allowed {
 			return nil, ErrAccessDenied
 		}
+	}
+
+	// Anyone could claim someone else's account with an unverified email, so treat it as absent.
+	if !claims.hasVerifiedEmail() {
+		claims.Email = ""
 	}
 
 	now := time.Now().UTC()

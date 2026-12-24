@@ -20,7 +20,7 @@ type Admission struct {
 type AdmissionFunc func(claims OIDCClaims) Admission
 
 // AdmitEmails admits only the listed emails (case-insensitive) and grants them roles.
-// An empty list admits nobody. An email the provider reports as unverified is rejected.
+// An empty list admits nobody. An email the provider does not report as verified is rejected.
 func AdmitEmails(emails []string, roles ...string) AdmissionFunc {
 	allowed := make(map[string]struct{}, len(emails))
 	for _, email := range emails {
@@ -29,7 +29,7 @@ func AdmitEmails(emails []string, roles ...string) AdmissionFunc {
 		}
 	}
 	return func(claims OIDCClaims) Admission {
-		if claims.EmailVerified != nil && !*claims.EmailVerified {
+		if !claims.hasVerifiedEmail() {
 			return Admission{}
 		}
 		if _, ok := allowed[normalizeEmail(claims.Email)]; !ok {
@@ -48,7 +48,8 @@ func (s *Service) IsAdmitted(user *AppUser) bool {
 	if s.props.Admit == nil {
 		return true
 	}
-	claims := OIDCClaims{Subject: user.OIDCSub, Email: user.Email, DisplayName: user.DisplayName}
+	verified := true // only verified emails are stored
+	claims := OIDCClaims{Subject: user.OIDCSub, Email: user.Email, DisplayName: user.DisplayName, EmailVerified: &verified}
 	if user.PictureURL != nil {
 		claims.Picture = *user.PictureURL
 	}

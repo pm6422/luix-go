@@ -286,7 +286,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if claims.Email == "" || claims.Name == "" || claims.Picture == "" {
+	if claims.Email == "" || claims.EmailVerified == nil || claims.Name == "" || claims.Picture == "" {
 		userInfo, err := client.provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
 		if err != nil {
 			slog.Warn("OIDC UserInfo fetch failed; continuing with ID token claims", "sub", claims.Subject, "err", err)
@@ -302,7 +302,9 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 			if err := userInfo.Claims(&uiClaims); err != nil {
 				slog.Warn("OIDC UserInfo decode failed", "sub", claims.Subject, "err", err)
 			} else {
-				if strings.TrimSpace(claims.Email) == "" {
+				// email_verified only applies to the email it was sent with.
+				if strings.TrimSpace(claims.Email) == "" ||
+					(claims.EmailVerified == nil && strings.EqualFold(claims.Email, uiClaims.Email)) {
 					claims.EmailVerified = uiClaims.EmailVerified
 				}
 				claims.Email = firstNonBlank(claims.Email, uiClaims.Email)

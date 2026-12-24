@@ -54,7 +54,12 @@ type OIDCClaims struct {
 	DisplayName string
 	Picture     string
 	// EmailVerified is the provider's email_verified claim, or nil when it was not supplied.
+	// Only true counts as verified.
 	EmailVerified *bool
+}
+
+func (c OIDCClaims) hasVerifiedEmail() bool {
+	return c.EmailVerified != nil && *c.EmailVerified
 }
 
 // Properties configures account auto-provisioning and RBAC rules.
