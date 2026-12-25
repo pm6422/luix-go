@@ -39,6 +39,16 @@ func AdmitEmails(emails []string, roles ...string) AdmissionFunc {
 	}
 }
 
+// AdmitSubject admits only the account with this subject and grants it roles.
+func AdmitSubject(subject string, roles ...string) AdmissionFunc {
+	return func(claims OIDCClaims) Admission {
+		if subject == "" || claims.Subject != subject {
+			return Admission{}
+		}
+		return Admission{Allowed: true, Roles: roles}
+	}
+}
+
 // IsAdmitted reports whether a stored user still passes the admission policy.
 // It is always true when no policy is configured.
 func (s *Service) IsAdmitted(user *AppUser) bool {

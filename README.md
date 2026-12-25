@@ -12,7 +12,7 @@ Lightweight, zero-bloat Go foundation toolkit for Luixtech services (Go counterp
 - `session` — Thin wrapper around `alexedwards/scs/v2` with 30-day sliding cookies, backed by `pgxstore` or any `scs.Store`.
 - `account` — Unified `app_user` / `app_user_role` store, `AdminUserGuard`, `/open-api/accounts/*`, and `/api/users/*` REST handlers.
 - `account/sqlitestore` — SQLite implementation of the account store on `database/sql`; the application picks the driver.
-- `auth` — Passport OIDC (Authorization Code + PKCE S256), live session sync middleware, and role/auth guards.
+- `auth` — OIDC sign-in (Authorization Code + PKCE S256), single-administrator local sign-in with rate limiting, live session sync middleware, and role/auth guards.
 - `quark` — Quark cloud drive API client by file id: listing, download links, shares, file operations, and `__puus` cookie rotation.
 - `banner` — Structured `log/slog` setup and startup banner logger.
 
@@ -23,6 +23,8 @@ Everything below is off by default.
 | Need | Setting |
 |---|---|
 | Limit sign-in to listed emails | `account.Properties{Admit: account.AdmitEmails(emails, account.DefaultAdminRole)}` |
+| Sign in without an OIDC provider | `auth.NewLocalHandler(auth.LocalConfig{Username: u, Password: p}, sm, svc)`, with `account.AdmitSubject(auth.LocalSubject(u))` as `Admit` so that earlier OIDC sessions stop working |
+| Sign everyone out when the local password changes | `auth.LocalConfig{SecretKey: key}` and the `handler.RevokeStaleSessions` middleware |
 | Start while Passport is down | `auth.OIDCConfig{LazyDiscovery: true}`, optionally followed by `handler.Discover(ctx)` in the background |
 | Use another session store | `session.NewManager(store, cfg)` |
 | Set `Secure` on cookies for HTTPS requests only | `web.AdaptiveSecureCookieMiddleware(cookieName)`, registered before the session middleware |
@@ -43,3 +45,7 @@ Push a semantic version tag to publish:
 git tag v0.1.0
 git push origin v0.1.0
 ```
+
+## License
+
+[Apache License 2.0](LICENSE)
