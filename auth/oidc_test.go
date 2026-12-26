@@ -260,3 +260,45 @@ func TestEmailVerifiedFromUserInfo(t *testing.T) {
 		})
 	}
 }
+
+func TestSignInWithProviderRoles(t *testing.T) {
+	for name, tc := range map[string]struct {
+		idToken, userInfo any
+		scopes            []string
+		allowed           bool
+	}{
+		"id token":              {idToken: []string{"other", "app:admin"}, scopes: []string{"openid", "roles"}, allowed: true},
+		"single string":         {idToken: "app:admin", scopes: []string{"openid", "roles"}, allowed: true},
+		"user info":             {userInfo: []string{"app:admin"}, scopes: []string{"openid", "roles"}, allowed: true},
+		"id token has priority": {idToken: []string{}, userInfo: []string{"app:admin"}, scopes: []string{"openid", "roles"}},
+		"other role":            {idToken: []string{"other"}, scopes: []string{"openid", "roles"}},
+		"no roles":              {scopes: []string{"openid", "roles"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newFakeProvider(t)
+			// Complete otherwise, so only missing roles lead to a UserInfo request.
+			p.claims = map[string]any{"sub": "s1", "email": "a@example.com", "email_verified": true, "name": "A", "picture": "https://x/a.png"}
+			p.userInfo = map[string]any{"sub": "s1"}
+			if tc.idToken != nil {
+				p.claims["roles"] = tc.idToken
+			}
+			if tc.userInfo != nil {
+				p.userInfo["roles"] = tc.userInfo
+			}
+			app := newTestApp(t, p, account.Properties{Admit: account.AdmitRoles(map[string]string{"app:admin": account.DefaultAdminRole})})
+			app.oidc.cfg.Scopes = tc.scopes
+
+			resp := app.signIn(t)
+			if denied := strings.Contains(resp.Header.Get("Location"), "error=access_denied"); denied == tc.allowed {
+				t.Fatalf("allowed = %v, redirected to %s", !denied, resp.Header.Get("Location"))
+			}
+			want := http.StatusUnauthorized
+			if tc.allowed {
+				want = http.StatusOK
+			}
+			if got := app.get("/api/data", resp.Cookies()...).StatusCode; got != want {
+				t.Fatalf("got status %d, want %d", got, want)
+			}
+		})
+	}
+}

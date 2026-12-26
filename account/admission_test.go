@@ -121,3 +121,36 @@ func TestAdmitEmails(t *testing.T) {
 		t.Fatal("an empty list must admit nobody")
 	}
 }
+
+func TestAdmitRoles(t *testing.T) {
+	ctx := context.Background()
+	store := newStore(t)
+	svc := account.NewService(store, account.Properties{Admit: account.AdmitRoles(map[string]string{
+		"app:admin": account.DefaultAdminRole, "app:viewer": account.DefaultViewerRole, "": account.DefaultAdminRole,
+	})})
+
+	for name, roles := range map[string][]string{
+		"no roles": nil, "blank": {""}, "other application": {"other:admin"}, "application role name": {account.DefaultAdminRole}, "other case": {"APP:ADMIN"},
+	} {
+		if _, err := svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "1", Roles: roles}); !errors.Is(err, account.ErrAccessDenied) {
+			t.Fatalf("%s: expected ErrAccessDenied, got %v", name, err)
+		}
+	}
+
+	user, err := svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "1", Roles: []string{"other:admin", "app:admin", "app:admin"}})
+	if err != nil || !user.Enabled || !slices.Equal(user.Roles, []string{account.DefaultAdminRole, "app:admin"}) || !svc.IsAdmitted(user) {
+		t.Fatalf("admin: %+v, %v", user, err)
+	}
+	user, err = svc.UpsertOIDCUser(ctx, account.OIDCClaims{Subject: "1", Roles: []string{"app:viewer"}})
+	if err != nil || user.HasRole(account.DefaultAdminRole) || !user.HasRole(account.DefaultViewerRole) || !svc.IsAdmitted(user) {
+		t.Fatalf("downgraded: %+v, %v", user, err)
+	}
+
+	// An administrator from another policy has to sign in again.
+	if svc.IsAdmitted(&account.AppUser{OIDCSub: "local:admin", Roles: []string{account.DefaultAdminRole}}) {
+		t.Fatal("a session without a provider role must end")
+	}
+	if account.NewService(store, account.Properties{Admit: account.AdmitRoles(nil)}).IsAdmitted(user) {
+		t.Fatal("an empty mapping must admit nobody")
+	}
+}

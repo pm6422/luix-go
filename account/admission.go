@@ -2,6 +2,7 @@ package account
 
 import (
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -39,6 +40,32 @@ func AdmitEmails(emails []string, roles ...string) AdmissionFunc {
 	}
 }
 
+// AdmitRoles admits identities holding at least one of the provider roles in mapping, whose values are
+// the application roles to grant, e.g. {"scheduler:admin": "ROLE_ADMIN", "scheduler:viewer": "ROLE_VIEWER"}.
+// An empty mapping admits nobody.
+//
+// The matching provider roles are stored next to the granted ones, so that the check repeated on every
+// request ends sessions created under another policy. A role removed at the provider takes effect at
+// the user's next sign-in.
+func AdmitRoles(mapping map[string]string) AdmissionFunc {
+	granted := make(map[string]string, len(mapping))
+	for provider, app := range mapping {
+		if provider, app = strings.TrimSpace(provider), strings.TrimSpace(app); provider != "" && app != "" {
+			granted[provider] = app
+		}
+	}
+	return func(claims OIDCClaims) Admission {
+		var roles []string
+		for _, role := range claims.Roles {
+			if app, ok := granted[role]; ok {
+				roles = append(roles, app, role)
+			}
+		}
+		slices.Sort(roles)
+		return Admission{Allowed: len(roles) > 0, Roles: slices.Compact(roles)}
+	}
+}
+
 // AdmitSubject admits only the account with this subject and grants it roles.
 func AdmitSubject(subject string, roles ...string) AdmissionFunc {
 	return func(claims OIDCClaims) Admission {
@@ -59,7 +86,7 @@ func (s *Service) IsAdmitted(user *AppUser) bool {
 		return true
 	}
 	verified := true // only verified emails are stored
-	claims := OIDCClaims{Subject: user.OIDCSub, Email: user.Email, DisplayName: user.DisplayName, EmailVerified: &verified}
+	claims := OIDCClaims{Subject: user.OIDCSub, Email: user.Email, DisplayName: user.DisplayName, EmailVerified: &verified, Roles: user.Roles}
 	if user.PictureURL != nil {
 		claims.Picture = *user.PictureURL
 	}

@@ -23,13 +23,14 @@ Everything below is off by default.
 | Need | Setting |
 |---|---|
 | Limit sign-in to listed emails | `account.Properties{Admit: account.AdmitEmails(emails, account.DefaultAdminRole)}` |
+| Limit sign-in to roles assigned at the provider | `account.Properties{Admit: account.AdmitRoles(map[string]string{"my-app:admin": account.DefaultAdminRole})}`, with `"roles"` added to `auth.OIDCConfig.Scopes` |
 | Sign in without an OIDC provider | `auth.NewLocalHandler(auth.LocalConfig{Username: u, Password: p}, sm, svc)`, with `account.AdmitSubject(auth.LocalSubject(u))` as `Admit` so that earlier OIDC sessions stop working |
 | Sign everyone out when the local password changes | `auth.LocalConfig{SecretKey: key}` and the `handler.RevokeStaleSessions` middleware |
 | Start while Passport is down | `auth.OIDCConfig{LazyDiscovery: true}`, optionally followed by `handler.Discover(ctx)` in the background |
 | Use another session store | `session.NewManager(store, cfg)` |
 | Set `Secure` on cookies for HTTPS requests only | `web.AdaptiveSecureCookieMiddleware(cookieName)`, registered before the session middleware |
 
-With `Admit` set, it alone decides access: the first user no longer becomes admin automatically. It is checked again on every request, so removing an email and restarting revokes that user's sessions. Failed sign-ins redirect to `/?error=access_denied` or `/?error=provider_unavailable`.
+With `Admit` set, it alone decides access: the first user no longer becomes admin automatically. It is checked again on every request, so removing an email and restarting revokes that user's sessions. With `AdmitRoles`, a role removed at the provider takes effect at the next sign-in; until then, existing sessions continue. Failed sign-ins redirect to `/?error=access_denied` or `/?error=provider_unavailable`.
 
 ## Local Development
 

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -279,6 +280,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		PreferredUsername string `json:"preferred_username"`
 		Username          string `json:"username"`
 		Picture           string `json:"picture"`
+		Roles             any    `json:"roles"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		slog.Error("OIDC claim decode failed", "err", err)
@@ -286,7 +288,8 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if claims.Email == "" || claims.EmailVerified == nil || claims.Name == "" || claims.Picture == "" {
+	rolesMissing := claims.Roles == nil && slices.Contains(h.cfg.Scopes, "roles")
+	if claims.Email == "" || claims.EmailVerified == nil || claims.Name == "" || claims.Picture == "" || rolesMissing {
 		userInfo, err := client.provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
 		if err != nil {
 			slog.Warn("OIDC UserInfo fetch failed; continuing with ID token claims", "sub", claims.Subject, "err", err)
@@ -298,6 +301,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 				PreferredUsername string `json:"preferred_username"`
 				Username          string `json:"username"`
 				Picture           string `json:"picture"`
+				Roles             any    `json:"roles"`
 			}
 			if err := userInfo.Claims(&uiClaims); err != nil {
 				slog.Warn("OIDC UserInfo decode failed", "sub", claims.Subject, "err", err)
@@ -312,6 +316,9 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 				claims.PreferredUsername = firstNonBlank(claims.PreferredUsername, uiClaims.PreferredUsername)
 				claims.Username = firstNonBlank(claims.Username, uiClaims.Username)
 				claims.Picture = firstNonBlank(claims.Picture, uiClaims.Picture)
+				if claims.Roles == nil {
+					claims.Roles = uiClaims.Roles
+				}
 			}
 		}
 	}
@@ -324,6 +331,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		Picture:     claims.Picture,
 
 		EmailVerified: parseBoolClaim(claims.EmailVerified),
+		Roles:         parseStringsClaim(claims.Roles),
 	})
 	if errors.Is(err, account.ErrAccessDenied) {
 		slog.Warn("blocked sign-in by admission policy", "sub", claims.Subject, "email", claims.Email)
@@ -433,6 +441,23 @@ func parseBoolClaim(raw any) *bool {
 		if parsed, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
 			return &parsed
 		}
+	}
+	return nil
+}
+
+// parseStringsClaim accepts an array of strings or a single string.
+func parseStringsClaim(raw any) []string {
+	switch v := raw.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		var out []string
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
 	}
 	return nil
 }
