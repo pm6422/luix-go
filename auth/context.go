@@ -12,6 +12,9 @@ const (
 	SessionKeyIDToken  = "auth_id_token"
 	SessionKeyState    = "oidc_state"
 	SessionKeyVerifier = "oidc_verifier"
+
+	// SessionKeyProviderSID holds the provider's session ID (sid), which a back-channel logout names.
+	SessionKeyProviderSID = "auth_provider_sid"
 )
 
 type contextKey struct{}

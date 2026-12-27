@@ -28,6 +28,7 @@ type fakeProvider struct {
 	discoveries atomic.Int32
 	claims      map[string]any
 	userInfo    map[string]any
+	sign        func(claims map[string]any) string
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -68,19 +69,22 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		}
 		writeJSON(w, p.userInfo)
 	})
-	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+	p.sign = func(extra map[string]any) string {
 		claims := map[string]any{"iss": p.URL, "aud": "client", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
-		for k, v := range p.claims {
+		for k, v := range extra {
 			claims[k] = v
 		}
 		payload, _ := json.Marshal(claims)
 		sig, err := signer.Sign(payload)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+			t.Error(err)
+			return ""
 		}
 		token, _ := sig.CompactSerialize()
-		writeJSON(w, map[string]any{"access_token": "at", "token_type": "Bearer", "id_token": token})
+		return token
+	}
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"access_token": "at", "token_type": "Bearer", "id_token": p.sign(p.claims)})
 	})
 	p.Server = httptest.NewServer(mux)
 	t.Cleanup(p.Close)
@@ -112,6 +116,7 @@ func newTestMux(sm *scs.SessionManager, svc *account.Service, h *OIDCHandler) ht
 	mux.HandleFunc("/login", h.HandleLogin)
 	mux.HandleFunc("/callback", h.HandleCallback)
 	mux.HandleFunc("/logout", h.HandleLogout)
+	mux.HandleFunc("POST /backchannel", h.HandleBackchannelLogout)
 	mux.Handle("/api/data", RequireRole(account.DefaultAdminRole, "/api/", "/")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})))
 	return sm.LoadAndSave(SessionSyncMiddleware(sm, svc, "", "")(mux))
 }

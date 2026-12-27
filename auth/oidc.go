@@ -281,6 +281,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		Username          string `json:"username"`
 		Picture           string `json:"picture"`
 		Roles             any    `json:"roles"`
+		SessionID         string `json:"sid"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		slog.Error("OIDC claim decode failed", "err", err)
@@ -358,6 +359,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	h.sessionManager.Put(r.Context(), SessionKeySubject, user.OIDCSub)
 	h.sessionManager.Put(r.Context(), SessionKeyIDToken, rawIDToken)
+	h.sessionManager.Put(r.Context(), SessionKeyProviderSID, claims.SessionID)
 	slog.Info("OIDC sign-in succeeded", "sub", user.OIDCSub, "email", user.Email)
 
 	http.Redirect(w, r, h.cfg.AppURL+"/", http.StatusFound)

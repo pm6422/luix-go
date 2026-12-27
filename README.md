@@ -26,6 +26,7 @@ Everything below is off by default.
 | Limit sign-in to roles assigned at the provider | `account.Properties{Admit: account.AdmitRoles(map[string]string{"my-app:admin": account.DefaultAdminRole})}`, with `"roles"` added to `auth.OIDCConfig.Scopes` |
 | Sign in without an OIDC provider | `auth.NewLocalHandler(auth.LocalConfig{Username: u, Password: p}, sm, svc)`, with `account.AdmitSubject(auth.LocalSubject(u))` as `Admit` so that earlier OIDC sessions stop working |
 | Sign everyone out when the local password changes | `auth.LocalConfig{SecretKey: key}` and the `handler.RevokeStaleSessions` middleware |
+| End sessions when the user signs out of another app | `r.Post("/open-api/auth/backchannel-logout", handler.HandleBackchannelLogout)`, and that address as the back-channel logout URI at the provider |
 | Start while Passport is down | `auth.OIDCConfig{LazyDiscovery: true}`, optionally followed by `handler.Discover(ctx)` in the background |
 | Use another session store | `session.NewManager(store, cfg)` |
 | Set `Secure` on cookies for HTTPS requests only | `web.AdaptiveSecureCookieMiddleware(cookieName)`, registered before the session middleware |
