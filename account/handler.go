@@ -56,10 +56,11 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	})
 }
 
+// getCurrentUser always answers with isAuthenticated, so that a client can tell a guest from a failed request.
 func (h *Handler) getCurrentUser(w http.ResponseWriter, r *http.Request) {
 	user := h.userResolver(r)
 	if user == nil {
-		web.WriteJSON(w, http.StatusOK, nil)
+		web.WriteJSON(w, http.StatusOK, map[string]any{"isAuthenticated": false})
 		return
 	}
 	roles := make([]string, len(user.Roles))
