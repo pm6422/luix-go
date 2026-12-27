@@ -8,7 +8,8 @@ Lightweight, zero-bloat Go foundation toolkit for Luixtech services (Go counterp
 - `id` — 64-bit numeric TSID generator (bit-compatible with Java `TsidGenerator`, epoch `2020-01-01T00:00:00Z`).
 - `ntfy` — Zero-dependency ntfy JSON publisher with Bearer auth, priority, tags, icon derivation, and view actions.
 - `tz` — Embedded IANA time zone catalog (`time/tzdata`) and validation helpers.
-- `web` — Standard `ApiError` (`{error, message}`), JSON helpers, and SPA static file + history fallback handler, plus adaptive `Secure` cookie and `no-store` middleware.
+- `web` — Standard `ApiError` (`{error, message}`), JSON helpers, a neutral answer for unexpected errors, `Origin`, and SPA static file + history fallback handler, plus adaptive `Secure` cookie and `no-store` middleware.
+- `sqlite` — Opens the SQLite database of an application (WAL, foreign keys, files readable by the owner only) and applies its goose migrations.
 - `session` — Thin wrapper around `alexedwards/scs/v2` with 30-day sliding cookies, backed by `pgxstore` or any `scs.Store`.
 - `account` — Unified `app_user` / `app_user_role` store, `AdminUserGuard`, `/open-api/accounts/*`, and `/api/users/*` REST handlers.
 - `account/sqlitestore` — SQLite implementation of the account store on `database/sql`; the application picks the driver.
@@ -27,7 +28,7 @@ Everything below is off by default.
 | Sign in without an OIDC provider | `auth.NewLocalHandler(auth.LocalConfig{Username: u, Password: p}, sm, svc)`, with `account.AdmitSubject(auth.LocalSubject(u))` as `Admit` so that earlier OIDC sessions stop working |
 | Sign everyone out when the local password changes | `auth.LocalConfig{SecretKey: key}` and the `handler.RevokeStaleSessions` middleware |
 | End sessions when the user signs out of another app | `r.Post("/open-api/auth/backchannel-logout", handler.HandleBackchannelLogout)`, and that address as the back-channel logout URI at the provider |
-| Start while Passport is down | `auth.OIDCConfig{LazyDiscovery: true}`, optionally followed by `handler.Discover(ctx)` in the background |
+| Start while Passport is down | `auth.OIDCConfig{LazyDiscovery: true}`, optionally followed by `handler.DiscoverInBackground(ctx)` |
 | Use another session store | `session.NewManager(store, cfg)` |
 | Set `Secure` on cookies for HTTPS requests only | `web.AdaptiveSecureCookieMiddleware(cookieName)`, registered before the session middleware |
 

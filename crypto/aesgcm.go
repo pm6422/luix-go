@@ -27,9 +27,9 @@ const (
 )
 
 var (
-	ErrBlankSecret       = errors.New("crypto: masterSecret must not be blank")
-	ErrMalformedPayload  = errors.New("crypto: encrypted payload is malformed")
-	ErrDecryptionFailed  = errors.New("crypto: failed to decrypt payload")
+	ErrBlankSecret      = errors.New("crypto: masterSecret must not be blank")
+	ErrMalformedPayload = errors.New("crypto: encrypted payload is malformed")
+	ErrDecryptionFailed = errors.New("crypto: failed to decrypt payload")
 )
 
 // AesGcmCrypto is a thread-safe AES-256-GCM authenticated encryption helper
@@ -125,6 +125,16 @@ func (c *AesGcmCrypto) DecryptOrRaw(value string) string {
 	plain, err := c.Decrypt(value)
 	if err != nil {
 		return value
+	}
+	return plain
+}
+
+// DecryptOrEmpty returns the plain value, or "" when it cannot be decrypted, for example because it
+// was encrypted with another key.
+func (c *AesGcmCrypto) DecryptOrEmpty(value string) string {
+	plain, err := c.Decrypt(value)
+	if err != nil {
+		return ""
 	}
 	return plain
 }

@@ -189,6 +189,21 @@ func TestLazyDiscoveryRecovers(t *testing.T) {
 	}
 }
 
+func TestDiscoverInBackground(t *testing.T) {
+	p := newFakeProvider(t)
+	app := newTestApp(t, p, account.Properties{})
+	app.oidc.DiscoverInBackground(t.Context())
+	for deadline := time.Now().Add(5 * time.Second); p.discoveries.Load() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the metadata was not fetched")
+		}
+	}
+	app.get("/login")
+	if n := p.discoveries.Load(); n != 1 {
+		t.Fatalf("the sign-in must use the fetched metadata, got %d requests", n)
+	}
+}
+
 func TestEagerDiscoveryStillFailsAtStartup(t *testing.T) {
 	p := newFakeProvider(t)
 	p.down.Store(true)

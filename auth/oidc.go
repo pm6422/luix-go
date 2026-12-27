@@ -114,6 +114,16 @@ func (h *OIDCHandler) Discover(ctx context.Context) error {
 	return err
 }
 
+// DiscoverInBackground runs Discover without waiting for it. A failure is only logged, because the
+// next sign-in tries again; everything that needs no new sign-in keeps working meanwhile.
+func (h *OIDCHandler) DiscoverInBackground(ctx context.Context) {
+	go func() {
+		if err := h.Discover(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("The identity provider is not reachable yet; it is tried again at the next sign-in.", "err", err)
+		}
+	}()
+}
+
 // resolveClient returns the discovered client. Concurrent callers share one attempt, and callers
 // arriving within discoveryCooldown of a failure get that failure back without another request.
 func (h *OIDCHandler) resolveClient(ctx context.Context) (*oidcClient, error) {

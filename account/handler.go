@@ -108,7 +108,7 @@ func (h *Handler) updatePreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	saved, err := h.svc.UpdatePreferences(r.Context(), user.OIDCSub, tzID, req.TimeFormatID)
 	if err != nil {
-		writeAccountError(w, err)
+		writeAccountError(w, r, err)
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, saved)
@@ -129,7 +129,7 @@ func (h *Handler) listTimezones(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := h.svc.ListUsers(r.Context())
 	if err != nil {
-		web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		web.WriteInternalError(w, r, err)
 		return
 	}
 	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search")))
@@ -196,7 +196,7 @@ func (h *Handler) getUserByIdentifier(w http.ResponseWriter, r *http.Request) {
 	identifier := chi.URLParam(r, "identifier")
 	u, err := h.svc.FindByIDOrEmail(r.Context(), identifier)
 	if err != nil {
-		web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		web.WriteInternalError(w, r, err)
 		return
 	}
 	if u == nil {
@@ -246,7 +246,7 @@ func (h *Handler) doUpdateUser(w http.ResponseWriter, r *http.Request, identifie
 	targetRoles := resolveTargetRoles(req)
 	updated, err := h.svc.UpdateUser(r.Context(), actingSub, identifier, targetRoles, req.Enabled)
 	if err != nil {
-		writeAccountError(w, err)
+		writeAccountError(w, r, err)
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, toUserSummary(updated))
@@ -268,7 +268,7 @@ func (h *Handler) batchUpdateStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	affected, err := h.svc.BatchUpdateEnabled(r.Context(), actingSub, req.IDs, *req.Enabled)
 	if err != nil {
-		writeAccountError(w, err)
+		writeAccountError(w, r, err)
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, BatchOperationResult{AffectedCount: affected})
@@ -289,7 +289,7 @@ func (h *Handler) batchDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	affected, err := h.svc.BatchDeleteUsers(r.Context(), actingSub, req.IDs)
 	if err != nil {
-		writeAccountError(w, err)
+		writeAccountError(w, r, err)
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, BatchOperationResult{AffectedCount: affected})
@@ -302,13 +302,13 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		actingSub = actor.OIDCSub
 	}
 	if err := h.svc.DeleteUser(r.Context(), actingSub, chi.URLParam(r, "identifier")); err != nil {
-		writeAccountError(w, err)
+		writeAccountError(w, r, err)
 		return
 	}
 	web.WriteNoContent(w)
 }
 
-func writeAccountError(w http.ResponseWriter, err error) {
+func writeAccountError(w http.ResponseWriter, r *http.Request, err error) {
 	var guardErr *GuardError
 	if errors.As(err, &guardErr) {
 		web.WriteError(w, http.StatusBadRequest, string(guardErr.Reason), guardErr.Message)
@@ -319,7 +319,7 @@ func writeAccountError(w http.ResponseWriter, err error) {
 		web.WriteError(w, http.StatusBadRequest, "INVALID_ARGUMENT", valErr.Message)
 		return
 	}
-	web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+	web.WriteInternalError(w, r, err)
 }
 
 func resolveTargetRoles(req updateUserRequest) []string {

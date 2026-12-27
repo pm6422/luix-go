@@ -117,6 +117,18 @@ func TestAesGcmErrorsAndDecryptOrRaw(t *testing.T) {
 		t.Fatalf("expected ErrMalformedPayload, got %v", err)
 	}
 
+	if got := c1.DecryptOrEmpty(enc); got != "sensitive" {
+		t.Fatalf("DecryptOrEmpty returned %q, want sensitive", got)
+	}
+	for _, value := range []string{"", "junk", tampered} {
+		if got := c1.DecryptOrEmpty(value); got != "" {
+			t.Fatalf("DecryptOrEmpty(%q) returned %q, want nothing", value, got)
+		}
+	}
+	if got := c2.DecryptOrEmpty(enc); got != "" {
+		t.Fatalf("DecryptOrEmpty with another key returned %q, want nothing", got)
+	}
+
 	if got := c1.DecryptOrRaw("legacy-plaintext"); got != "legacy-plaintext" {
 		t.Fatalf("DecryptOrRaw returned %q, want legacy-plaintext", got)
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 )
 
@@ -26,6 +27,12 @@ func WriteError(w http.ResponseWriter, status int, code, message string) {
 		Error:   code,
 		Message: message,
 	})
+}
+
+// WriteInternalError logs an unexpected error and answers HTTP 500 without its details.
+func WriteInternalError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.Error("Failed to handle a request.", "method", r.Method, "path", r.URL.Path, "err", err)
+	WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
 }
 
 // WriteNoContent writes HTTP 204 No Content.
