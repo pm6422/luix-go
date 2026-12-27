@@ -26,6 +26,8 @@ import (
 const (
 	discoveryTimeout  = 10 * time.Second
 	discoveryCooldown = 5 * time.Second
+
+	errLoginRequired = "login_required"
 )
 
 // OIDCConfig defines Passport / Logto OIDC client settings.
@@ -201,6 +203,12 @@ func (h *OIDCHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 // syncs the user into the database, and establishes the persistent session.
 func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	if errParam := strings.TrimSpace(r.URL.Query().Get("error")); errParam != "" {
+		if errParam == errLoginRequired {
+			// The answer to prompt=none when nobody is signed in at the provider: not a failure, show the page as a guest.
+			h.sessionManager.Remove(r.Context(), "oidc_pkce:"+r.URL.Query().Get("state"))
+			http.Redirect(w, r, h.cfg.AppURL+"/", http.StatusFound)
+			return
+		}
 		slog.Warn("OIDC callback returned error", "error", errParam, "desc", r.URL.Query().Get("error_description"))
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return

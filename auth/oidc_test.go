@@ -307,3 +307,17 @@ func TestSignInWithProviderRoles(t *testing.T) {
 		})
 	}
 }
+
+func TestCallbackErrors(t *testing.T) {
+	app := newTestApp(t, newFakeProvider(t), account.Properties{})
+	for code, want := range map[string]string{
+		"login_required": "https://app.test/",
+		"access_denied":  "https://app.test/?error=",
+	} {
+		resp := app.get("/callback?state=s&error=" + code)
+		got := resp.Header.Get("Location")
+		if resp.StatusCode != http.StatusFound || (code == "login_required" && got != want) || !strings.HasPrefix(got, want) {
+			t.Errorf("%s: status %d, Location %q, want %q", code, resp.StatusCode, got, want)
+		}
+	}
+}
