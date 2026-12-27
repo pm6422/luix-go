@@ -30,12 +30,12 @@ func SessionSyncMiddleware(sm *scs.SessionManager, acctSvc *account.Service, api
 
 			user, err := acctSvc.ResolveBySubject(r.Context(), sub)
 			if err != nil {
-				slog.Error("session sync user lookup failed", "sub", sub, "err", err)
+				slog.Error("Failed to look up the user of a session.", "sub", sub, "err", err)
 				web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify session")
 				return
 			}
 			if user == nil || !user.Enabled || !acctSvc.IsAdmitted(user) {
-				slog.Info("revoking session for missing, disabled or no longer admitted user", "sub", sub)
+				slog.Info("Revoking the session of a missing, disabled or no longer admitted user...", "sub", sub)
 				_ = sm.Destroy(r.Context())
 				if strings.HasPrefix(r.URL.Path, apiPrefix) {
 					web.WriteJSON(w, http.StatusUnauthorized, map[string]string{

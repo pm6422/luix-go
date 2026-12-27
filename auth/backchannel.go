@@ -34,7 +34,7 @@ func (h *OIDCHandler) HandleBackchannelLogout(w http.ResponseWriter, r *http.Req
 	}
 	client, err := h.resolveClient(r.Context())
 	if err != nil {
-		slog.Error("OIDC provider unavailable", "err", err)
+		slog.Error("OIDC provider unavailable.", "err", err)
 		web.WriteError(w, http.StatusServiceUnavailable, "PROVIDER_UNAVAILABLE", "Identity provider unavailable")
 		return
 	}
@@ -51,25 +51,25 @@ func (h *OIDCHandler) HandleBackchannelLogout(w http.ResponseWriter, r *http.Req
 	// The event and the missing nonce tell a logout token from an ID token, which has the same signer and audience.
 	_, isLogout := claims.Events[backchannelLogoutEvent]
 	if err != nil || !isLogout || claims.Nonce != nil || claims.SessionID == "" {
-		slog.Warn("rejected back-channel logout token", "err", err)
+		slog.Warn("Rejected back-channel logout token.", "err", err)
 		web.WriteError(w, http.StatusBadRequest, "INVALID_TOKEN", "Invalid logout token")
 		return
 	}
 
 	count, err := destroyProviderSessions(r.Context(), h.sessionManager, claims.SessionID)
 	if err != nil {
-		slog.Error("back-channel logout failed", "err", err)
+		slog.Error("Back-channel logout failed.", "err", err)
 		web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to end sessions")
 		return
 	}
-	slog.Info("back-channel logout", "sessions", count)
+	slog.Info("Ended sessions after a back-channel logout.", "sessions", count)
 
 	// A request that was already running can write its session back, so look once more.
 	time.AfterFunc(lateSweepDelay, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), lateSweepTimeout)
 		defer cancel()
 		if _, err := destroyProviderSessions(ctx, h.sessionManager, claims.SessionID); err != nil {
-			slog.Warn("back-channel logout sweep failed", "err", err)
+			slog.Warn("Back-channel logout sweep failed.", "err", err)
 		}
 	})
 	w.WriteHeader(http.StatusOK)

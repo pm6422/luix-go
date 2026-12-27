@@ -91,19 +91,19 @@ func (h *LocalHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	passMatch := constantTimeEquals(h.password, req.Password)
 	if !userMatch || !passMatch {
 		h.limiter.fail(r.RemoteAddr, time.Now())
-		slog.Warn("rejected local login attempt", "username", providedUser)
+		slog.Warn("Rejected local login attempt.", "username", providedUser)
 		web.WriteError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid username or password")
 		return
 	}
 
 	subject := LocalSubject(h.username)
 	if _, err := h.acctSvc.UpsertLocalAdmin(r.Context(), subject, h.username); err != nil {
-		slog.Error("failed to upsert local admin user", "err", err)
+		slog.Error("Failed to upsert local admin user.", "err", err)
 		web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to sign in")
 		return
 	}
 	if err := h.sm.RenewToken(r.Context()); err != nil {
-		slog.Error("failed to renew session token", "err", err)
+		slog.Error("Failed to renew session token.", "err", err)
 		web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create session")
 		return
 	}
@@ -112,7 +112,7 @@ func (h *LocalHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		h.sm.Put(r.Context(), sessionKeyLocalAuth, h.fingerprint)
 	}
 
-	slog.Info("local admin signed in", "username", h.username)
+	slog.Info("The local administrator signed in.", "username", h.username)
 	web.WriteJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
 }
 
@@ -124,9 +124,9 @@ func (h *LocalHandler) RevokeStaleSessions(next http.Handler) http.Handler {
 		if h.fingerprint != "" &&
 			strings.HasPrefix(h.sm.GetString(r.Context(), SessionKeySubject), localSubjectPrefix) &&
 			!constantTimeEquals(h.fingerprint, h.sm.GetString(r.Context(), sessionKeyLocalAuth)) {
-			slog.Info("revoking local session created with previous credentials")
+			slog.Info("Revoking a local session created with previous credentials...")
 			if err := h.sm.Destroy(r.Context()); err != nil {
-				slog.Error("failed to destroy stale session", "err", err)
+				slog.Error("Failed to destroy stale session.", "err", err)
 				web.WriteError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify session")
 				return
 			}

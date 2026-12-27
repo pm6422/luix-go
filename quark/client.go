@@ -349,7 +349,7 @@ func (c *Client) testCookieOnce(ctx context.Context) (ok bool, message, nickname
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxJSONBody)).Decode(&body); err != nil {
-		slog.Debug("Quark account info was not readable.", "error", err)
+		slog.Debug("Quark account info was not readable.", "err", err)
 	}
 	nickname = strings.TrimSpace(body.Data.Nickname)
 	if success, isBool := body.Success.(bool); nickname == "" || body.Success == nil || (isBool && !success) {

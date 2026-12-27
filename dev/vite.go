@@ -56,11 +56,11 @@ func (l *ViteLauncher) Start() {
 	}
 	pkgJSON := filepath.Join(l.uiDir, "package.json")
 	if _, err := os.Stat(pkgJSON); err != nil {
-		slog.Warn("skipping Vite auto-start: package.json not found", "dir", l.uiDir)
+		slog.Warn("Skipped starting the Vite dev server: package.json was not found.", "dir", l.uiDir)
 		return
 	}
 	if l.cfg.Port > 0 && isPortOpen(l.cfg.Port) {
-		slog.Info("Vite dev server is already running", "url", fmt.Sprintf("http://localhost:%d", l.cfg.Port))
+		slog.Info("Vite dev server is already running.", "url", fmt.Sprintf("http://localhost:%d", l.cfg.Port))
 		return
 	}
 
@@ -76,18 +76,18 @@ func (l *ViteLauncher) Start() {
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		slog.Warn("failed to create Vite stdout pipe", "err", err)
+		slog.Warn("Failed to read the output of the Vite dev server.", "err", err)
 		return
 	}
 	cmd.Stderr = cmd.Stdout
 
 	if l.cfg.Port > 0 {
-		slog.Info("starting Vite dev server...", "dir", l.uiDir, "url", fmt.Sprintf("http://localhost:%d", l.cfg.Port))
+		slog.Info("Starting the Vite dev server...", "dir", l.uiDir, "url", fmt.Sprintf("http://localhost:%d", l.cfg.Port))
 	} else {
-		slog.Info("starting Vite dev server...", "dir", l.uiDir)
+		slog.Info("Starting the Vite dev server...", "dir", l.uiDir)
 	}
 	if err := cmd.Start(); err != nil {
-		slog.Warn("failed to auto-start Vite dev server", "err", err)
+		slog.Warn("Failed to start the Vite dev server.", "err", err)
 		return
 	}
 
@@ -115,7 +115,7 @@ func (l *ViteLauncher) Stop() {
 		return
 	}
 
-	slog.Info("stopping Vite dev server...")
+	slog.Info("Stopping the Vite dev server...")
 	pgid := cmd.Process.Pid
 	_ = syscall.Kill(-pgid, syscall.SIGTERM)
 

@@ -90,7 +90,7 @@ func NewOIDCHandler(ctx context.Context, cfg OIDCConfig, sm *scs.SessionManager,
 		cfg.RedirectURI = appURL + "/login/oauth2/code/passport"
 	}
 	if strings.TrimSpace(cfg.FailureErrorCode) == "" {
-		cfg.FailureErrorCode = "auth_failed"
+		cfg.FailureErrorCode = "authentication_failed"
 	}
 	if len(cfg.Scopes) == 0 {
 		cfg.Scopes = []string{oidc.ScopeOpenID, "profile", "email"}
@@ -177,7 +177,7 @@ func discover(ctx context.Context, cfg OIDCConfig) (*oidcClient, error) {
 func (h *OIDCHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	client, err := h.resolveClient(r.Context())
 	if err != nil {
-		slog.Error("OIDC provider unavailable", "err", err)
+		slog.Error("OIDC provider unavailable.", "err", err)
 		h.redirectFailure(w, r, "provider_unavailable")
 		return
 	}
@@ -204,7 +204,7 @@ func (h *OIDCHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	if prompt := strings.TrimSpace(r.URL.Query().Get("prompt")); prompt != "" {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", prompt))
 	}
-	slog.Info("initiating OIDC login redirect", "host", r.Host, "redirectURI", h.cfg.RedirectURI)
+	slog.Info("Redirecting to the OIDC sign-in...", "host", r.Host, "redirectURI", h.cfg.RedirectURI)
 	authURL := client.oauth2Config.AuthCodeURL(state, opts...)
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
@@ -219,7 +219,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, h.cfg.AppURL+"/", http.StatusFound)
 			return
 		}
-		slog.Warn("OIDC callback returned error", "error", errParam, "desc", r.URL.Query().Get("error_description"))
+		slog.Warn("OIDC callback returned error.", "error", errParam, "desc", r.URL.Query().Get("error_description"))
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
@@ -241,7 +241,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 
 	if !stateValid {
 		_, cookieErr := r.Cookie(h.sessionManager.Cookie.Name)
-		slog.Warn("OIDC callback state mismatch",
+		slog.Warn("OIDC callback state mismatch.",
 			"host", r.Host,
 			"hasSessionCookie", cookieErr == nil,
 			"cookieName", h.sessionManager.Cookie.Name,
@@ -260,7 +260,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 
 	client, err := h.resolveClient(r.Context())
 	if err != nil {
-		slog.Error("OIDC provider unavailable", "err", err)
+		slog.Error("OIDC provider unavailable.", "err", err)
 		h.redirectFailure(w, r, "provider_unavailable")
 		return
 	}
@@ -271,21 +271,21 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := client.oauth2Config.Exchange(r.Context(), code, exchangeOpts...)
 	if err != nil {
-		slog.Error("OIDC token exchange failed", "err", err)
+		slog.Error("OIDC token exchange failed.", "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
 
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || strings.TrimSpace(rawIDToken) == "" {
-		slog.Error("OIDC token response missing id_token")
+		slog.Error("OIDC token response missing id_token.")
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
 
 	idToken, err := client.verifier.Verify(r.Context(), rawIDToken)
 	if err != nil {
-		slog.Error("OIDC id_token verification failed", "err", err)
+		slog.Error("OIDC id_token verification failed.", "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
@@ -302,7 +302,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		SessionID         string `json:"sid"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		slog.Error("OIDC claim decode failed", "err", err)
+		slog.Error("OIDC claim decode failed.", "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
@@ -311,7 +311,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	if claims.Email == "" || claims.EmailVerified == nil || claims.Name == "" || claims.Picture == "" || rolesMissing {
 		userInfo, err := client.provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
 		if err != nil {
-			slog.Warn("OIDC UserInfo fetch failed; continuing with ID token claims", "sub", claims.Subject, "err", err)
+			slog.Warn("OIDC UserInfo fetch failed; continuing with ID token claims.", "sub", claims.Subject, "err", err)
 		} else {
 			var uiClaims struct {
 				Email             string `json:"email"`
@@ -323,7 +323,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 				Roles             any    `json:"roles"`
 			}
 			if err := userInfo.Claims(&uiClaims); err != nil {
-				slog.Warn("OIDC UserInfo decode failed", "sub", claims.Subject, "err", err)
+				slog.Warn("OIDC UserInfo decode failed.", "sub", claims.Subject, "err", err)
 			} else {
 				// email_verified only applies to the email it was sent with.
 				if strings.TrimSpace(claims.Email) == "" ||
@@ -353,32 +353,32 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		Roles:         parseStringsClaim(claims.Roles),
 	})
 	if errors.Is(err, account.ErrAccessDenied) {
-		slog.Warn("blocked sign-in by admission policy", "sub", claims.Subject, "email", claims.Email)
+		slog.Warn("Blocked sign-in by admission policy.", "sub", claims.Subject, "email", claims.Email)
 		_ = h.sessionManager.Destroy(r.Context())
 		h.redirectFailure(w, r, "access_denied")
 		return
 	}
 	if err != nil {
-		slog.Error("OIDC user sync failed", "sub", claims.Subject, "err", err)
+		slog.Error("OIDC user sync failed.", "sub", claims.Subject, "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
 	if !user.Enabled {
-		slog.Warn("blocked sign-in for disabled OIDC user", "sub", user.OIDCSub, "email", user.Email)
+		slog.Warn("Blocked sign-in for disabled OIDC user.", "sub", user.OIDCSub, "email", user.Email)
 		_ = h.sessionManager.Destroy(r.Context())
 		h.redirectFailure(w, r, "account_disabled")
 		return
 	}
 
 	if err := h.sessionManager.RenewToken(r.Context()); err != nil {
-		slog.Error("failed to renew session token", "err", err)
+		slog.Error("Failed to renew session token.", "err", err)
 		h.redirectFailure(w, r, h.cfg.FailureErrorCode)
 		return
 	}
 	h.sessionManager.Put(r.Context(), SessionKeySubject, user.OIDCSub)
 	h.sessionManager.Put(r.Context(), SessionKeyIDToken, rawIDToken)
 	h.sessionManager.Put(r.Context(), SessionKeyProviderSID, claims.SessionID)
-	slog.Info("OIDC sign-in succeeded", "sub", user.OIDCSub, "email", user.Email)
+	slog.Info("OIDC sign-in succeeded.", "sub", user.OIDCSub, "email", user.Email)
 
 	http.Redirect(w, r, h.cfg.AppURL+"/", http.StatusFound)
 }
@@ -393,7 +393,7 @@ func (h *OIDCHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 
 	client, err := h.resolveClient(r.Context())
 	if err != nil {
-		slog.Warn("OIDC provider unavailable; signed out locally only", "err", err)
+		slog.Warn("OIDC provider unavailable; signed out locally only.", "err", err)
 	} else if client.endSessionEndpoint != "" {
 		u, err := url.Parse(client.endSessionEndpoint)
 		if err == nil {

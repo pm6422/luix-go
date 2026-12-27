@@ -13,6 +13,20 @@ func NoStoreMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// SecurityHeaders keeps pages out of the frames of other sites, which could trick the user into
+// clicking there, and stops browsers from guessing content types. A later handler may set
+// stricter values.
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // AdaptiveSecureCookieMiddleware adds the Secure attribute to the named cookie on HTTPS requests only,
 // so one deployment can serve both HTTPS and plain-HTTP LAN access. Register it before the session
 // middleware. It trusts forwarded protocol headers; a forged one only affects the sender's own cookie.

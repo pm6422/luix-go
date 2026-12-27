@@ -8,7 +8,9 @@ Lightweight, zero-bloat Go foundation toolkit for Luixtech services (Go counterp
 - `id` — 64-bit numeric TSID generator (bit-compatible with Java `TsidGenerator`, epoch `2020-01-01T00:00:00Z`).
 - `ntfy` — Zero-dependency ntfy JSON publisher with Bearer auth, priority, tags, icon derivation, and view actions.
 - `tz` — Embedded IANA time zone catalog (`time/tzdata`) and validation helpers.
-- `web` — Standard `ApiError` (`{error, message}`), JSON helpers, a neutral answer for unexpected errors, `Origin`, and SPA static file + history fallback handler, plus adaptive `Secure` cookie and `no-store` middleware.
+- `web` — Standard `ApiError` (`{error, message}`), errors for the user (`Invalid`, `NotFound`, `Conflict`, `Fail`) with `WriteFailure`, JSON helpers, `Origin`, `SecurityHeaders`, and SPA static file + history fallback handler, plus adaptive `Secure` cookie and `no-store` middleware.
+- `env` — Reads the configuration from environment variables and `.env`, and reports all problems at once.
+- `postgres` — Builds the database address, opens a PostgreSQL pool that waits for a starting database, and applies its goose migrations.
 - `sqlite` — Opens the SQLite database of an application (WAL, foreign keys, files readable by the owner only) and applies its goose migrations.
 - `session` — Thin wrapper around `alexedwards/scs/v2` with 30-day sliding cookies, backed by `pgxstore` or any `scs.Store`.
 - `account` — Unified `app_user` / `app_user_role` store, `AdminUserGuard`, `/open-api/accounts/*`, and `/api/users/*` REST handlers.
@@ -32,12 +34,13 @@ Everything below is off by default.
 | Use another session store | `session.NewManager(store, cfg)` |
 | Set `Secure` on cookies for HTTPS requests only | `web.AdaptiveSecureCookieMiddleware(cookieName)`, registered before the session middleware |
 
-With `Admit` set, it alone decides access: the first user no longer becomes admin automatically. It is checked again on every request, so removing an email and restarting revokes that user's sessions. With `AdmitRoles`, a role removed at the provider takes effect at the next sign-in; until then, existing sessions continue. Failed sign-ins redirect to `/?error=access_denied` or `/?error=provider_unavailable`.
+With `Admit` set, it alone decides access: the first user no longer becomes admin automatically. It is checked again on every request, so removing an email and restarting revokes that user's sessions. With `AdmitRoles`, a role removed at the provider takes effect at the next sign-in; until then, existing sessions continue. Failed sign-ins redirect to `/?error=access_denied`, `/?error=account_disabled`, `/?error=provider_unavailable` or, for anything else, `/?error=authentication_failed` (`auth.OIDCConfig.FailureErrorCode`).
 
 ## Local Development
 
 ```bash
 go test -v -race ./...
+TEST_DATABASE_URL=postgres://postgres:test@localhost:5432/postgres go test ./postgres   # with an empty database
 ```
 
 ## Publishing
