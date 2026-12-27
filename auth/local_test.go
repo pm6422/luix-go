@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +22,7 @@ func newLocalApp(t *testing.T, cfg LocalConfig, sm *scs.SessionManager, store ac
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /open-api/auth/login", h.HandleLogin)
+	mux.HandleFunc("POST "+LoginPath, h.HandleLogin)
 	mux.HandleFunc("GET /oidc-session", func(w http.ResponseWriter, r *http.Request) {
 		sm.Put(r.Context(), SessionKeySubject, "oidc-user")
 	})
@@ -43,7 +42,7 @@ func send(app http.Handler, method, path, body string, cookies []*http.Cookie) *
 }
 
 func TestLocalLogin(t *testing.T) {
-	const path = "/open-api/auth/login"
+	const path = LoginPath
 	store := &memAccountStore{users: map[string]*account.AppUser{
 		"oidc-user": {ID: "1", OIDCSub: "oidc-user", Email: "a@luix.dev", Enabled: true, Roles: []string{account.DefaultAdminRole}},
 	}}
@@ -92,9 +91,9 @@ func TestLocalLogin(t *testing.T) {
 func TestLocalLoginIsRateLimited(t *testing.T) {
 	app := newLocalApp(t, LocalConfig{Password: "p"}, session.NewMemoryManager(session.Config{}), &memAccountStore{users: map[string]*account.AppUser{}})
 	for range maxLoginFailuresPerAddr {
-		send(app, "POST", "/open-api/auth/login", `{"username":"admin","password":"x"}`, nil)
+		send(app, "POST", LoginPath, `{"username":"admin","password":"x"}`, nil)
 	}
-	res := send(app, "POST", "/open-api/auth/login", `{"username":"admin","password":"p"}`, nil)
+	res := send(app, "POST", LoginPath, `{"username":"admin","password":"p"}`, nil)
 	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
 		t.Fatalf("not limited: %d", res.StatusCode)
 	}
@@ -103,19 +102,5 @@ func TestLocalLoginIsRateLimited(t *testing.T) {
 func TestLocalPasswordIsRequired(t *testing.T) {
 	if _, err := NewLocalHandler(LocalConfig{Password: "  "}, nil, nil); !errors.Is(err, ErrLocalPasswordRequired) {
 		t.Fatalf("got %v", err)
-	}
-}
-
-func TestConfigHandler(t *testing.T) {
-	for url, mode := range map[string]string{"": "local", "/login": "oidc"} {
-		w := httptest.NewRecorder()
-		ConfigHandler(url)(w, httptest.NewRequest("GET", "/", nil))
-		var got struct {
-			Mode         string  `json:"mode"`
-			OIDCLoginURL *string `json:"oidcLoginUrl"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.Mode != mode || (got.OIDCLoginURL != nil) != (url != "") {
-			t.Errorf("%q: %+v %v", url, got, err)
-		}
 	}
 }

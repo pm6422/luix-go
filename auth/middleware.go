@@ -37,6 +37,11 @@ func SessionSyncMiddleware(sm *scs.SessionManager, acctSvc *account.Service, api
 			if user == nil || !user.Enabled || !acctSvc.IsAdmitted(user) {
 				slog.Info("Revoking the session of a missing, disabled or no longer admitted user...", "sub", sub)
 				_ = sm.Destroy(r.Context())
+				// Signing in again, or as somebody else, must work right away.
+				if strings.HasPrefix(r.URL.Path, pathPrefix) {
+					next.ServeHTTP(w, r)
+					return
+				}
 				if strings.HasPrefix(r.URL.Path, apiPrefix) {
 					web.WriteJSON(w, http.StatusUnauthorized, map[string]string{
 						"error":   "account_disabled",
@@ -44,11 +49,7 @@ func SessionSyncMiddleware(sm *scs.SessionManager, acctSvc *account.Service, api
 					})
 					return
 				}
-				// Allow public auth/static endpoints to continue cleanly after session destruction.
-				if strings.HasPrefix(r.URL.Path, "/open-api/") ||
-					strings.HasPrefix(r.URL.Path, "/assets/") ||
-					strings.HasPrefix(r.URL.Path, "/images/") ||
-					r.URL.Path == "/logout" {
+				if strings.HasPrefix(r.URL.Path, "/assets/") || strings.HasPrefix(r.URL.Path, "/images/") {
 					next.ServeHTTP(w, r)
 					return
 				}

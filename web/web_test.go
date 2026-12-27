@@ -25,7 +25,7 @@ func TestWriteErrorAndSPAHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := SPAHandler(dir, []string{"/api/", "/open-api/"})
+	h := SPAHandler(dir, []string{"/api/"})
 
 	// Client route -> index.html
 	rec := httptest.NewRecorder()

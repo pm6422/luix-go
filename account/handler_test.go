@@ -11,14 +11,39 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func TestCurrentUserOfGuest(t *testing.T) {
+type oneUserStore struct {
+	Store
+	user *AppUser
+}
+
+func (s oneUserStore) FindBySubject(context.Context, string) (*AppUser, error) { return s.user, nil }
+func (s oneUserStore) Save(_ context.Context, user *AppUser) (*AppUser, error) { return user, nil }
+
+func TestCurrentUser(t *testing.T) {
+	zone := "Europe/Budapest"
+	user := &AppUser{ID: "1", OIDCSub: "s", Email: "a@luix.dev", Enabled: true, Roles: []string{"ROLE_USER"}, TimeZoneID: &zone, TimeFormatID: "12H"}
+	var current *AppUser
+	h := NewHandler(NewService(oneUserStore{user: user}, Properties{}), func(*http.Request) *AppUser { return current })
 	r := chi.NewRouter()
-	NewHandler(nil, func(*http.Request) *AppUser { return nil }).RegisterPublicRoutes(r)
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/open-api/accounts/user", nil))
-	if body := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || body != `{"isAuthenticated":false}` {
-		t.Errorf("got %d %s", rec.Code, body)
+	h.RegisterAuthenticatedRoutes(r)
+	h.RegisterAdminRoutes(r)
+	call := func(method, body string, wantStatus int, want string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(method, "/api/users/me", strings.NewReader(body)))
+		if rec.Code != wantStatus || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s %s: got %d %s", method, body, rec.Code, rec.Body)
+		}
 	}
+
+	call("GET", "", http.StatusUnauthorized, `"UNAUTHORIZED"`)
+	call("PATCH", "{}", http.StatusUnauthorized, `"UNAUTHORIZED"`)
+	current = user
+	call("GET", "", http.StatusOK, `"isAdmin":false`)
+	// What is left out stays, and null clears the time zone.
+	call("PATCH", `{"timeFormatId":"24H"}`, http.StatusOK, `{"timeZoneId":"Europe/Budapest","timeFormatId":"24H"}`)
+	call("PATCH", `{"timeZoneId":null}`, http.StatusOK, `{"timeZoneId":null,"timeFormatId":"24H"}`)
+	call("PATCH", `{"timeZoneId":"Mars/Base"}`, http.StatusBadRequest, `"INVALID_ARGUMENT"`)
 }
 
 type brokenStore struct{ Store }

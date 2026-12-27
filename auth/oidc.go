@@ -35,7 +35,7 @@ type OIDCConfig struct {
 	IssuerURI        string
 	ClientID         string
 	ClientSecret     string
-	RedirectURI      string
+	RedirectURI      string // AppURL + CallbackPath when empty
 	AppURL           string
 	FailureErrorCode string
 	Scopes           []string
@@ -87,7 +87,7 @@ func NewOIDCHandler(ctx context.Context, cfg OIDCConfig, sm *scs.SessionManager,
 	cfg.RedirectURI = strings.TrimSpace(cfg.RedirectURI)
 	cfg.AppURL = appURL
 	if cfg.RedirectURI == "" {
-		cfg.RedirectURI = appURL + "/login/oauth2/code/passport"
+		cfg.RedirectURI = appURL + CallbackPath
 	}
 	if strings.TrimSpace(cfg.FailureErrorCode) == "" {
 		cfg.FailureErrorCode = "authentication_failed"

@@ -17,7 +17,7 @@ import (
 // UserResolver extracts the live authenticated AppUser from a request.
 type UserResolver func(r *http.Request) *AppUser
 
-// Handler exposes /open-api/accounts/*, /api/accounts/*, and /api/users/*.
+// Handler exposes /api/users/* and /api/time-zones.
 type Handler struct {
 	svc          *Service
 	userResolver UserResolver
@@ -31,15 +31,11 @@ func NewHandler(svc *Service, userResolver UserResolver) *Handler {
 	}
 }
 
-// RegisterPublicRoutes registers endpoints readable without authentication.
-func (h *Handler) RegisterPublicRoutes(r chi.Router) {
-	r.Get("/open-api/accounts/user", h.getCurrentUser)
-}
-
-// RegisterAuthenticatedRoutes registers account endpoints requiring any authenticated user.
+// RegisterAuthenticatedRoutes registers endpoints about the signed-in user. A guest gets 401.
 func (h *Handler) RegisterAuthenticatedRoutes(r chi.Router) {
-	r.Put("/api/accounts/user", h.updatePreferences)
-	r.Get("/api/accounts/all-supported-time-zones", h.listTimezones)
+	r.Get("/api/users/me", h.getCurrentUser)
+	r.Patch("/api/users/me", h.updatePreferences)
+	r.Get("/api/time-zones", h.listTimezones)
 }
 
 // RegisterAdminRoutes registers user management endpoints requiring ROLE_ADMIN.
@@ -56,32 +52,28 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	})
 }
 
-// getCurrentUser always answers with isAuthenticated, so that a client can tell a guest from a failed request.
 func (h *Handler) getCurrentUser(w http.ResponseWriter, r *http.Request) {
 	user := h.userResolver(r)
 	if user == nil {
-		web.WriteJSON(w, http.StatusOK, map[string]any{"isAuthenticated": false})
+		web.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		return
 	}
 	roles := make([]string, len(user.Roles))
 	copy(roles, user.Roles)
-	display := user.EffectiveDisplayName()
 	var tzPtr *string
 	if user.TimeZoneID != nil && strings.TrimSpace(*user.TimeZoneID) != "" {
 		tzPtr = user.TimeZoneID
 	}
 	payload := map[string]any{
-		"id":              user.ID,
-		"username":        display,
-		"email":           user.Email,
-		"name":            display,
-		"picture":         user.PictureURL,
-		"timeZoneId":      tzPtr,
-		"timeFormatId":    NormalizeTimeFormat(user.TimeFormatID),
-		"enabled":         user.Enabled,
-		"roleIds":         roles,
-		"isAuthenticated": true,
-		"isAdmin":         user.HasRole(h.svc.Properties().AdminRole),
+		"id":           user.ID,
+		"name":         user.EffectiveDisplayName(),
+		"email":        user.Email,
+		"picture":      user.PictureURL,
+		"timeZoneId":   tzPtr,
+		"timeFormatId": NormalizeTimeFormat(user.TimeFormatID),
+		"enabled":      user.Enabled,
+		"roleIds":      roles,
+		"isAdmin":      user.HasRole(h.svc.Properties().AdminRole),
 	}
 	web.WriteJSON(w, http.StatusOK, payload)
 }
@@ -91,13 +83,14 @@ type accountPreferencesRequest struct {
 	TimeFormatID string  `json:"timeFormatId"`
 }
 
+// updatePreferences keeps what the body leaves out; a time zone of null follows the browser.
 func (h *Handler) updatePreferences(w http.ResponseWriter, r *http.Request) {
 	user := h.userResolver(r)
 	if user == nil {
 		web.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		return
 	}
-	var req accountPreferencesRequest
+	req := accountPreferencesRequest{TimeZoneID: user.TimeZoneID, TimeFormatID: user.TimeFormatID}
 	if err := web.DecodeJSON(r, &req); err != nil {
 		web.WriteError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "Invalid request body")
 		return

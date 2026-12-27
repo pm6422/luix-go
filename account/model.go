@@ -91,7 +91,7 @@ func (p Properties) withDefaults() Properties {
 	return p
 }
 
-// UserPreferences is returned by PUT /api/accounts/user.
+// UserPreferences is returned by PATCH /api/users/me.
 type UserPreferences struct {
 	TimeZoneID   *string `json:"timeZoneId"`
 	TimeFormatID string  `json:"timeFormatId"`

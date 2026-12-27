@@ -135,18 +135,6 @@ func (h *LocalHandler) RevokeStaleSessions(next http.Handler) http.Handler {
 	})
 }
 
-// ConfigHandler tells the sign-in page which mode is active. Pass the OIDC login URL, or an empty
-// string for local mode.
-func ConfigHandler(oidcLoginURL string) http.HandlerFunc {
-	body := map[string]any{"mode": "local", "oidcLoginUrl": nil}
-	if oidcLoginURL != "" {
-		body = map[string]any{"mode": "oidc", "oidcLoginUrl": oidcLoginURL}
-	}
-	return func(w http.ResponseWriter, _ *http.Request) {
-		web.WriteJSON(w, http.StatusOK, body)
-	}
-}
-
 func localUsername(username string) string {
 	if u := strings.TrimSpace(username); u != "" {
 		return u
