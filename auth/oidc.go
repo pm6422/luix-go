@@ -30,7 +30,7 @@ const (
 	errLoginRequired = "login_required"
 )
 
-// OIDCConfig defines Passport / Logto OIDC client settings.
+// OIDCConfig defines Luix Passport OIDC client settings.
 type OIDCConfig struct {
 	IssuerURI        string
 	ClientID         string

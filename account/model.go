@@ -56,7 +56,7 @@ type OIDCClaims struct {
 	// EmailVerified is the provider's email_verified claim, or nil when it was not supplied.
 	// Only true counts as verified.
 	EmailVerified *bool
-	// Roles is the provider's roles claim. Passport and Logto send it when the "roles" scope is requested.
+	// Roles is the provider's roles claim. Passport sends it when the "roles" scope is requested.
 	Roles []string
 }
 
