@@ -50,7 +50,7 @@ With `Admit` set, it alone decides access: the first user no longer becomes admi
 | `POST /api/auth/backchannel-logout` | Back-channel logout URI at the provider |
 | `GET /api/users/me` | The signed-in user; 401 for a guest |
 | `PATCH /api/users/me` | Saves the display preferences that are in the body |
-| `GET /api/time-zones` | Time zones to choose from |
+| `GET /api/time-zones` | Time zones to choose from: `id`, `label`, `offset` |
 
 ## Local Development
 

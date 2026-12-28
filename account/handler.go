@@ -35,7 +35,7 @@ func NewHandler(svc *Service, userResolver UserResolver) *Handler {
 func (h *Handler) RegisterAuthenticatedRoutes(r chi.Router) {
 	r.Get("/api/users/me", h.getCurrentUser)
 	r.Patch("/api/users/me", h.updatePreferences)
-	r.Get("/api/time-zones", h.listTimezones)
+	r.Get("/api/time-zones", h.listTimeZones)
 }
 
 // RegisterAdminRoutes registers user management endpoints requiring ROLE_ADMIN.
@@ -107,16 +107,8 @@ func (h *Handler) updatePreferences(w http.ResponseWriter, r *http.Request) {
 	web.WriteJSON(w, http.StatusOK, saved)
 }
 
-func (h *Handler) listTimezones(w http.ResponseWriter, r *http.Request) {
-	opts := tz.ListSupportedTimeZones(time.Now())
-	resp := make([]map[string]string, 0, len(opts))
-	for _, opt := range opts {
-		resp = append(resp, map[string]string{
-			"dictCode": opt.ID,
-			"dictName": opt.Label,
-		})
-	}
-	web.WriteJSON(w, http.StatusOK, resp)
+func (h *Handler) listTimeZones(w http.ResponseWriter, r *http.Request) {
+	web.WriteJSON(w, http.StatusOK, tz.ListSupportedTimeZones(time.Now()))
 }
 
 func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {

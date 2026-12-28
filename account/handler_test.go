@@ -46,6 +46,17 @@ func TestCurrentUser(t *testing.T) {
 	call("PATCH", `{"timeZoneId":"Mars/Base"}`, http.StatusBadRequest, `"INVALID_ARGUMENT"`)
 }
 
+func TestListTimeZones(t *testing.T) {
+	r := chi.NewRouter()
+	NewHandler(nil, nil).RegisterAuthenticatedRoutes(r)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/time-zones", nil))
+	want := `{"id":"Asia/Shanghai","label":"Asia/Shanghai (+08:00)","offset":"+08:00"}`
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("got %d without %s", rec.Code, want)
+	}
+}
+
 type brokenStore struct{ Store }
 
 func (brokenStore) FindAllOrderByCreatedAtAsc(context.Context) ([]*AppUser, error) {
