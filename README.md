@@ -8,7 +8,7 @@ Small Go toolkit for Luixtech services, the counterpart of [luix-spring-boot](ht
 - `id` — 64-bit numeric TSID generator (bit-compatible with Java `TsidGenerator`, epoch `2020-01-01T00:00:00Z`).
 - `ntfy` — Zero-dependency ntfy JSON publisher with Bearer auth, priority, tags, icon derivation, and view actions.
 - `tz` — Embedded IANA time zone catalog (`time/tzdata`) and validation helpers.
-- `web` — Standard `ApiError` (`{error, message}`), errors for the user (`Invalid`, `NotFound`, `Conflict`, `Fail`) with `WriteFailure`, JSON helpers, `Origin`, `SecurityHeaders`, and SPA static file + history fallback handler, plus adaptive `Secure` cookie and `no-store` middleware.
+- `web` — Standard `ApiError` (`{error, message}`), errors for the user (`Invalid`, `NotFound`, `Conflict`, `Fail`) with `WriteFailure`, JSON helpers, `Origin`, `SecurityHeaders`, and SPA static file + history fallback handler, plus adaptive `Secure` cookie and `no-store` middleware, and `Serve`, which runs the HTTP server and lets open requests finish when it stops.
 - `env` — Reads the configuration from environment variables and `.env`, and reports all problems at once.
 - `postgres` — Builds the database address, opens a PostgreSQL pool that waits for a starting database, and applies its goose migrations.
 - `sqlite` — Opens the SQLite database of an application (WAL, foreign keys, files readable by the owner only) and applies its goose migrations.
