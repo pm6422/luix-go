@@ -27,6 +27,30 @@ func SecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// StrictPolicy allows a page to load content only from the application itself, except pictures.
+const StrictPolicy = "default-src 'self'; " +
+	"img-src 'self' data: https:; " + // https: for account pictures
+	"style-src 'self' 'unsafe-inline'; " +
+	"object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+// StrictHeaders is used instead of SecurityHeaders by applications that show content they do not
+// control, or secrets. The policy, such as StrictPolicy, limits what a page can load. Browsers ask
+// for everything outside /assets/ again, so that a new policy takes effect at once.
+func StrictHeaders(policy string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("Content-Security-Policy", policy)
+			h.Set("Referrer-Policy", "same-origin")
+			// File names under /assets/ change with their content; everything else must be checked.
+			if !strings.HasPrefix(r.URL.Path, "/assets/") {
+				h.Set("Cache-Control", "no-cache")
+			}
+			next.ServeHTTP(w, r)
+		}))
+	}
+}
+
 // AdaptiveSecureCookieMiddleware adds the Secure attribute to the named cookie on HTTPS requests only,
 // so one deployment can serve both HTTPS and plain-HTTP LAN access. Register it before the session
 // middleware. It trusts forwarded protocol headers; a forged one only affects the sender's own cookie.

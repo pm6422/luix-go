@@ -33,6 +33,7 @@ Everything below is off by default.
 | End sessions when the user signs out of another app | `<app>/api/auth/backchannel-logout` as the back-channel logout URI at the provider |
 | Start while Passport is down | `auth.OIDCConfig{LazyDiscovery: true}`, optionally followed by `handler.DiscoverInBackground(ctx)` |
 | Use another session store | `session.NewManager(store, cfg)` |
+| Limit what a page can load | `web.StrictHeaders(web.StrictPolicy)`, or with an own policy, instead of `web.SecurityHeaders` |
 | Set `Secure` on cookies for HTTPS requests only | `web.AdaptiveSecureCookieMiddleware(cookieName)`, registered before the session middleware |
 
 With `Admit` set, it alone decides access: the first user no longer becomes admin automatically. It is checked again on every request, so removing an email and restarting revokes that user's sessions. With `AdmitRoles`, a role removed at the provider takes effect at the next sign-in; until then, existing sessions continue. Failed sign-ins redirect to `/?error=access_denied`, `/?error=account_disabled`, `/?error=provider_unavailable` or, for anything else, `/?error=authentication_failed` (`auth.OIDCConfig.FailureErrorCode`).

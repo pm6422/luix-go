@@ -60,3 +60,31 @@ func TestNoStoreMiddleware(t *testing.T) {
 		t.Fatalf("unexpected headers: %v", rec.Header())
 	}
 }
+
+func TestStrictHeaders(t *testing.T) {
+	for _, tc := range []struct{ path, policy, inner, wantCache string }{
+		{"/", StrictPolicy, "", "no-cache"},
+		{"/assets/index-1a2b.js", StrictPolicy, "", ""},
+		{"/assets", "default-src 'none'", "", "no-cache"},
+		{"/api/users/me", StrictPolicy, "no-store", "no-store"}, // a later handler decides
+	} {
+		rec := httptest.NewRecorder()
+		StrictHeaders(tc.policy)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if tc.inner != "" {
+				w.Header().Set("Cache-Control", tc.inner)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != http.StatusNoContent {
+			t.Errorf("%s: the handler was not called", tc.path)
+		}
+		for name, want := range map[string]string{
+			"Content-Security-Policy": tc.policy, "Referrer-Policy": "same-origin", "Cache-Control": tc.wantCache,
+			"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
+		} {
+			if got := rec.Header().Values(name); len(got) > 1 || rec.Header().Get(name) != want {
+				t.Errorf("%s: %s = %q, want %q", tc.path, name, got, want)
+			}
+		}
+	}
+}
