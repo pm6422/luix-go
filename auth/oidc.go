@@ -307,7 +307,7 @@ func (h *OIDCHandler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rolesMissing := claims.Roles == nil && slices.Contains(h.cfg.Scopes, "roles")
+	rolesMissing := claims.Roles == nil && slices.Contains(h.cfg.Scopes, RolesScope)
 	if claims.Email == "" || claims.EmailVerified == nil || claims.Name == "" || claims.Picture == "" || rolesMissing {
 		userInfo, err := client.provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
 		if err != nil {

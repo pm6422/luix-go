@@ -36,7 +36,7 @@ func (c signInConfig) handle(w http.ResponseWriter, _ *http.Request) {
 // requires a signed-in user. Signing out is the submission of a form, because it leads on to the provider.
 func (h *OIDCHandler) RegisterRoutes(r chi.Router) {
 	loginURL := LoginPath
-	config := signInConfig{Mode: "oidc", OIDCLoginURL: &loginURL, RolesManaged: slices.Contains(h.cfg.Scopes, "roles")}
+	config := signInConfig{Mode: "oidc", OIDCLoginURL: &loginURL, RolesManaged: slices.Contains(h.cfg.Scopes, RolesScope)}
 	if origin := web.Origin(h.cfg.IssuerURI); origin != "" {
 		config.OIDCOrigin = &origin
 	}

@@ -26,7 +26,8 @@ Everything below is off by default.
 | Need | Setting |
 |---|---|
 | Limit sign-in to listed emails | `account.Properties{Admit: account.AdmitEmails(emails, account.DefaultAdminRole)}` |
-| Limit sign-in to roles assigned at the provider | `account.Properties{Admit: account.AdmitRoles(map[string]string{"my-app:admin": account.DefaultAdminRole})}`, with `"roles"` added to `auth.OIDCConfig.Scopes` |
+| Read the settings of Passport | `auth.OIDCFromEnv(e, appURL, auth.RolesScope)` reads `OIDC_ISSUER_URI`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `OIDC_SCOPES`, adds the scopes the application needs and sets `LazyDiscovery` |
+| Limit sign-in to roles assigned at the provider | `account.Properties{Admit: account.AdmitRoles(map[string]string{"my-app:admin": account.DefaultAdminRole})}`, with the scope `auth.RolesScope` |
 | Sign in without an OIDC provider | `auth.NewLocalHandler(auth.LocalConfig{Username: u, Password: p}, sm, svc)`, with `account.AdmitSubject(auth.LocalSubject(u))` as `Admit` so that earlier OIDC sessions stop working |
 | Sign everyone out when the local password changes | `auth.LocalConfig{SecretKey: key}` and the `handler.RevokeStaleSessions` middleware |
 | End sessions when the user signs out of another app | `<app>/api/auth/backchannel-logout` as the back-channel logout URI at the provider |
