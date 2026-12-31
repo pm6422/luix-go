@@ -1,6 +1,6 @@
 # luix-go
 
-Lightweight, zero-bloat Go foundation toolkit for Luixtech services (Go counterpart of `luix-spring-boot`).
+Small Go toolkit for Luixtech services, the counterpart of [luix-spring-boot](https://github.com/pm6422/luix-spring-boot).
 
 ## Packages
 
