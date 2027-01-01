@@ -336,3 +336,23 @@ func TestCallbackErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginForwardsPromptLanguageAndTheme(t *testing.T) {
+	app := newTestApp(t, newFakeProvider(t), account.Properties{})
+	for query, want := range map[string]map[string]string{
+		"?prompt=login&lang=zh-CN&theme=dark": {"prompt": "login", "ui_locales": "zh-CN", "theme": "dark"},
+		"?lang=en&theme=system":               {"prompt": "", "ui_locales": "en", "theme": "system"},
+		"?lang=a%20b&theme=pink":              {"ui_locales": "", "theme": ""},
+		"":                                    {"prompt": "", "ui_locales": "", "theme": ""},
+	} {
+		target, err := url.Parse(app.get("/login" + query).Header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, value := range want {
+			if got := target.Query().Get(name); got != value {
+				t.Errorf("%q: %s is %q, want %q", query, name, got, value)
+			}
+		}
+	}
+}

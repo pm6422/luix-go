@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,11 @@ const (
 	discoveryCooldown = 5 * time.Second
 
 	errLoginRequired = "login_required"
+)
+
+var (
+	languageTag = regexp.MustCompile(`^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`)
+	themes      = []string{"dark", "light", "system"}
 )
 
 // OIDCConfig defines Luix Passport OIDC client settings.
@@ -203,6 +209,13 @@ func (h *OIDCHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if prompt := strings.TrimSpace(r.URL.Query().Get("prompt")); prompt != "" {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", prompt))
+	}
+	// The sign-in page of Passport looks like the application: ui_locales is standard, theme is its own parameter.
+	if lang := strings.TrimSpace(r.URL.Query().Get("lang")); languageTag.MatchString(lang) {
+		opts = append(opts, oauth2.SetAuthURLParam("ui_locales", lang))
+	}
+	if theme := r.URL.Query().Get("theme"); slices.Contains(themes, theme) {
+		opts = append(opts, oauth2.SetAuthURLParam("theme", theme))
 	}
 	slog.Info("Redirecting to the OIDC sign-in...", "host", r.Host, "redirectURI", h.cfg.RedirectURI)
 	authURL := client.oauth2Config.AuthCodeURL(state, opts...)

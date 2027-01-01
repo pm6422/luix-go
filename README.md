@@ -45,7 +45,7 @@ With `Admit` set, it alone decides access: the first user no longer becomes admi
 | Address | Purpose |
 |---|---|
 | `GET /api/auth/config` | How to sign in: `mode`, `oidcLoginUrl`, `oidcOrigin`, `rolesManaged` |
-| `GET /api/auth/login` | Goes to the provider |
+| `GET /api/auth/login` | Goes to the provider; passes on `prompt`, `theme` (`dark`, `light`, `system`) and `lang` (as `ui_locales`) |
 | `POST /api/auth/login` | Signs in with the local password |
 | `GET /api/auth/callback` | Redirect URI at the provider |
 | `POST /api/auth/logout` | Signs out |
